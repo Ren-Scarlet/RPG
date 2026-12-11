@@ -31,7 +31,7 @@ func _load_characters() -> void:
 		return
 
 	var parsed_data = JSON.parse_string(file.get_as_text())
-	if not parsed_data is Array:
+	if typeof(parsed_data) != TYPE_ARRAY:
 		push_warning("角色数据格式错误：顶层内容必须是数组。")
 		return
 
@@ -48,11 +48,11 @@ func _build_interface() -> void:
 
 	var page := VBoxContainer.new()
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.offset_left = 48
+	page.offset_top = 32
+	page.offset_right = -48
+	page.offset_bottom = -32
 	page.add_theme_constant_override("separation", 18)
-	page.add_theme_constant_override("margin_left", 48)
-	page.add_theme_constant_override("margin_top", 32)
-	page.add_theme_constant_override("margin_right", 48)
-	page.add_theme_constant_override("margin_bottom", 32)
 	add_child(page)
 
 	var title := Label.new()
