@@ -2,7 +2,7 @@ extends Control
 ## 角色选择界面：从独立 JSON 数据读取角色，不在界面脚本中写死角色内容。
 
 const CHARACTER_DATA_PATH := "res://data/characters/characters.json"
-const GAME_SCENE: PackedScene = preload("res://scenes/game/Game.tscn")
+const HUB_SCENE: PackedScene = preload("res://scenes/hub/Hub.tscn")
 const START_MENU_SCENE: PackedScene = preload("res://scenes/ui/StartMenu.tscn")
 
 var characters: Array = []
@@ -172,4 +172,4 @@ func _on_confirm_pressed() -> void:
 		return
 
 	get_tree().root.set_meta("selected_character", selected_character)
-	get_tree().change_scene_to_packed(GAME_SCENE)
+	get_tree().change_scene_to_packed(HUB_SCENE)
