@@ -21,6 +21,7 @@ func _ready() -> void:
 	_load_tasks()
 	_build_interface()
 	_refresh_task_list()
+	_refresh_task_details()
 
 
 func _load_tasks() -> void:
@@ -34,7 +35,7 @@ func _load_tasks() -> void:
 		return
 
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	if not parsed is Array:
+	if typeof(parsed) != TYPE_ARRAY:
 		push_error("任务数据格式错误：顶层必须是数组。")
 		return
 
