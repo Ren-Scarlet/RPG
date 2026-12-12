@@ -1,16 +1,17 @@
 extends Node
+class_name CombatController
 ## 玩家战斗控制器：目标选择、GCD、技能队列、能力技冷却与动作锁。
 
-signal target_changed(target: Node)
-signal focus_target_changed(target: Node)
+signal target_changed(target: CombatActor)
+signal focus_target_changed(target: CombatActor)
 signal message_changed(message: String)
 
 const ACTION_DATA_PATH := "res://data/combat/actions.json"
 const JSON_DATA_LOADER = preload("res://scripts/core/json_data_loader.gd")
 const QUEUE_WINDOW := 0.5
 
-var current_target: Node
-var focus_target: Node
+var current_target: CombatActor
+var focus_target: CombatActor
 var gcd_remaining: float = 0.0
 var animation_lock_remaining: float = 0.0
 var queued_action_id: String = ""
@@ -72,13 +73,13 @@ func _load_actions() -> void:
 			_actions[str(entry["id"])] = entry
 
 
-func _get_hostile_targets() -> Array[Node]:
-	var targets: Array[Node] = []
+func _get_hostile_targets() -> Array[CombatActor]:
+	var targets: Array[CombatActor] = []
 	for actor in get_tree().get_nodes_in_group("combat_actors"):
-		if actor.get("faction") == &"enemy" and actor.is_alive():
+		if actor is CombatActor and actor.faction == &"enemy" and actor.is_alive():
 			targets.append(actor)
 
-	targets.sort_custom(func(a: Node, b: Node) -> bool:
+	targets.sort_custom(func(a: CombatActor, b: CombatActor) -> bool:
 		return a.get_instance_id() < b.get_instance_id()
 	)
 	return targets
@@ -96,12 +97,12 @@ func _cycle_target() -> void:
 
 
 func _select_target_at(world_position: Vector2) -> void:
-	var nearest: Node
+	var nearest: CombatActor
 	var nearest_distance := INF
 
 	for actor in _get_hostile_targets():
-		var distance: float = actor.get_world_position().distance_to(world_position)
-		if distance <= float(actor.get("target_radius")) and distance < nearest_distance:
+		var distance := actor.get_world_position().distance_to(world_position)
+		if distance <= actor.target_radius and distance < nearest_distance:
 			nearest = actor
 			nearest_distance = distance
 
@@ -109,7 +110,7 @@ func _select_target_at(world_position: Vector2) -> void:
 		_set_target(nearest)
 
 
-func _set_target(target: Node) -> void:
+func _set_target(target: CombatActor) -> void:
 	if current_target == target:
 		return
 
@@ -131,7 +132,7 @@ func _set_focus_target() -> void:
 
 	focus_target = current_target
 	focus_target_changed.emit(focus_target)
-	_set_message("已设置焦点目标：" + str(focus_target.get("display_name")))
+	_set_message("已设置焦点目标：" + focus_target.display_name)
 
 
 func use_action(action_id: String) -> void:
@@ -178,7 +179,7 @@ func _execute_action(action_id: String) -> void:
 
 	var action: Dictionary = _actions[action_id]
 	var player := get_parent() as Node2D
-	var target_position: Vector2 = current_target.get_world_position()
+	var target_position := current_target.get_world_position()
 	var action_range := float(action.get("range", 0.0))
 
 	if player == null or player.global_position.distance_to(target_position) > action_range:

@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## 战斗 HUD：通过战斗事件更新目标信息，只读取控制器的冷却状态。
 
-var controller: Node
-var _bound_target: Node
+var controller: CombatController
+var _bound_target: CombatActor
 
 var target_name_label: Label
 var target_hp_label: Label
@@ -19,7 +19,7 @@ func _ready() -> void:
 	_build_interface()
 
 
-func bind_controller(value: Node) -> void:
+func bind_controller(value: CombatController) -> void:
 	controller = value
 	controller.target_changed.connect(_on_target_changed)
 	controller.focus_target_changed.connect(_on_focus_target_changed)
@@ -111,18 +111,15 @@ func _build_interface() -> void:
 	root.add_child(message_label)
 
 
-func _on_target_changed(target: Node) -> void:
+func _on_target_changed(target: CombatActor) -> void:
 	if is_instance_valid(_bound_target) and _bound_target.health_changed.is_connected(_on_target_health_changed):
 		_bound_target.health_changed.disconnect(_on_target_health_changed)
 
 	_bound_target = target
 	if is_instance_valid(_bound_target) and _bound_target.is_alive():
 		_bound_target.health_changed.connect(_on_target_health_changed)
-		target_name_label.text = str(_bound_target.get("display_name"))
-		_on_target_health_changed(
-			float(_bound_target.get("current_hp")),
-			float(_bound_target.get("max_hp"))
-		)
+		target_name_label.text = _bound_target.display_name
+		_on_target_health_changed(_bound_target.current_hp, _bound_target.max_hp)
 	else:
 		target_name_label.text = "未选择目标"
 		target_hp_bar.value = 0.0
@@ -135,9 +132,9 @@ func _on_target_health_changed(current_hp: float, maximum_hp: float) -> void:
 	target_hp_label.text = "%d / %d" % [roundi(current_hp), roundi(maximum_hp)]
 
 
-func _on_focus_target_changed(target: Node) -> void:
+func _on_focus_target_changed(target: CombatActor) -> void:
 	if is_instance_valid(target) and target.is_alive():
-		focus_label.text = "焦点目标：" + str(target.get("display_name"))
+		focus_label.text = "焦点目标：" + target.display_name
 	else:
 		focus_label.text = ""
 
@@ -147,11 +144,11 @@ func _on_message_changed(message: String) -> void:
 
 
 func _update_cooldowns() -> void:
-	var gcd_remaining := float(controller.gcd_remaining)
+	var gcd_remaining := controller.gcd_remaining
 	gcd_label.text = "公共冷却：%.1f 秒" % gcd_remaining if gcd_remaining > 0.0 else "公共冷却：就绪"
 	gcd_bar.value = 2.5 - gcd_remaining
 
-	var ability_cooldown := float(controller.get_action_cooldown("test_ability"))
+	var ability_cooldown := controller.get_action_cooldown("test_ability")
 	if ability_cooldown > 0.0:
 		ability_label.text = "2 训练能力技　%.1f 秒" % ability_cooldown
 	else:

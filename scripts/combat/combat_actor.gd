@@ -1,8 +1,9 @@
 extends Node
+class_name CombatActor
 ## 战斗单位组件：统一提供目标信息、生命值和受击入口。
 
 signal health_changed(current_hp: float, maximum_hp: float)
-signal defeated(actor: Node)
+signal defeated(actor: CombatActor)
 
 @export var display_name: String = "未命名目标"
 @export var faction: StringName = &"enemy"
