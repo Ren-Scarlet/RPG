@@ -11,7 +11,7 @@ func _process(delta: float) -> void:
 		task_elapsed_seconds += delta
 
 
-func save_hub_player_position(position: Vector2) -> void:\n\thub_player_position = position\n\thas_saved_hub_player_position = true\n\n\nfunc get_hub_player_position() -> Vector2:\n\treturn hub_player_position\n\n\nfunc accept_task(task_data: Dictionary) -> void:
+func save_hub_player_position(position: Vector2) -> void:\n	hub_player_position = position\n	has_saved_hub_player_position = true\n\n\nfunc get_hub_player_position() -> Vector2:\n	return hub_player_position\n\n\nfunc accept_task(task_data: Dictionary) -> void:
 	current_task = task_data.duplicate(true)
 	task_elapsed_seconds = 0.0
 	_task_timer_running = false

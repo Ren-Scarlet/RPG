@@ -115,4 +115,4 @@ func _depart_for_task() -> void:
 		push_error("当前任务没有有效的副本场景：" + map_scene_path)
 		return
 	get_tree().change_scene_to_file(map_scene_path)
-\n\nfunc _save_player_position() -> void:\n\tif is_instance_valid(player):\n\t\tRunState.save_hub_player_position(player.global_position)\n
+\n\nfunc _save_player_position() -> void:\n	if is_instance_valid(player):\n		RunState.save_hub_player_position(player.global_position)\n

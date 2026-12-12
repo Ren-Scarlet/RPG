@@ -375,8 +375,8 @@ func _refresh_action_slots() -> void:
 			cost_text += " %s:%s" % [str(resource.get("name", resource_id)), _format_number(float(costs[resource_id]))]
 		var queue_text := " · 队列" if controller.queued_action_id == action_id else ""
 		var combo_text := str(data.get("combo_hint", ""))
-		button.text = "%s\\n%s%s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), cost_text, queue_text]
-		button.tooltip_text = str(data.get("description", "")) + (("\\n" + combo_text) if not combo_text.is_empty() else "")
+		button.text = "%s\n%s%s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), cost_text, queue_text]
+		button.tooltip_text = str(data.get("description", "")) + (("\n" + combo_text) if not combo_text.is_empty() else "")
 		button.disabled = not controller.get_action_ready(action_id)
 
 
