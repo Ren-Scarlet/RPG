@@ -65,16 +65,11 @@ func _get_selected_job_id() -> String:
 func _load_actions() -> void:
 	_actions.clear()
 	_action_order.clear()
-	for entry in JSON_DATA_LOADER.load_array(ACTION_DATA_PATH, "战斗技能"):
-		if not entry is Dictionary:
-			continue
-		var action_id := str(entry.get("id", "")).strip_edges()
+	for entry in JSON_DATA_LOADER.load_unique_array(ACTION_DATA_PATH, "战斗技能"):
+		var action_id := str(entry.get("id", ""))
 		var action_type := str(entry.get("type", ""))
-		if action_id.is_empty() or not ["gcd", "ability"].has(action_type):
-			push_warning("忽略无效技能配置：%s" % str(entry))
-			continue
-		if _actions.has(action_id):
-			push_warning("技能 ID 重复，忽略后续配置：%s" % action_id)
+		if not ["gcd", "ability"].has(action_type):
+			push_warning("忽略不支持的技能类型：%s (%s)" % [action_id, action_type])
 			continue
 		_actions[action_id] = entry.duplicate(true)
 		_action_order.append(action_id)
