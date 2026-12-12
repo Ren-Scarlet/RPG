@@ -2,6 +2,7 @@ extends Control
 ## 任务板：按星级筛选任务，任务内容由 JSON 数据驱动。
 
 const TASK_DATA_PATH := "res://data/tasks/tasks.json"
+const JSON_DATA_LOADER = preload("res://scripts/core/json_data_loader.gd")
 const HUB_SCENE_PATH := "res://scenes/hub/Hub.tscn"
 
 var tasks: Array[Dictionary] = []
@@ -25,21 +26,7 @@ func _ready() -> void:
 
 
 func _load_tasks() -> void:
-	if not FileAccess.file_exists(TASK_DATA_PATH):
-		push_error("任务数据文件不存在：" + TASK_DATA_PATH)
-		return
-
-	var file := FileAccess.open(TASK_DATA_PATH, FileAccess.READ)
-	if file == null:
-		push_error("无法读取任务数据文件：" + TASK_DATA_PATH)
-		return
-
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	if typeof(parsed) != TYPE_ARRAY:
-		push_error("任务数据格式错误：顶层必须是数组。")
-		return
-
-	for entry in parsed:
+	for entry in JSON_DATA_LOADER.load_array(TASK_DATA_PATH, "任务"):
 		if entry is Dictionary and entry.has("id") and entry.has("rank") and entry.has("map_scene"):
 			tasks.append(entry)
 

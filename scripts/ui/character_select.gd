@@ -2,6 +2,7 @@ extends Control
 ## 角色选择界面：从独立 JSON 数据读取角色，不在界面脚本中写死角色内容。
 
 const CHARACTER_DATA_PATH := "res://data/characters/characters.json"
+const JSON_DATA_LOADER = preload("res://scripts/core/json_data_loader.gd")
 const HUB_SCENE: PackedScene = preload("res://scenes/hub/Hub.tscn")
 const START_MENU_SCENE: PackedScene = preload("res://scenes/ui/StartMenu.tscn")
 
@@ -21,21 +22,7 @@ func _ready() -> void:
 
 
 func _load_characters() -> void:
-	if not FileAccess.file_exists(CHARACTER_DATA_PATH):
-		push_warning("角色数据文件不存在：" + CHARACTER_DATA_PATH)
-		return
-
-	var file := FileAccess.open(CHARACTER_DATA_PATH, FileAccess.READ)
-	if file == null:
-		push_warning("无法读取角色数据文件：" + CHARACTER_DATA_PATH)
-		return
-
-	var parsed_data = JSON.parse_string(file.get_as_text())
-	if typeof(parsed_data) != TYPE_ARRAY:
-		push_warning("角色数据格式错误：顶层内容必须是数组。")
-		return
-
-	for entry in parsed_data:
+	for entry in JSON_DATA_LOADER.load_array(CHARACTER_DATA_PATH, "角色"):
 		if entry is Dictionary and entry.has("id") and entry.has("name"):
 			characters.append(entry)
 
