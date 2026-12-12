@@ -5,16 +5,26 @@
     "type": "gcd",
     "recast": 2.5,
     "animation_lock": 0.6,
-    "range": 300.0,
-    "potency": 100.0
+    "range": 300,
+    "potency": 100
   },
   {
     "id": "test_ability",
     "name": "训练能力技",
     "type": "ability",
-    "cooldown": 15.0,
+    "cooldown": 15,
     "animation_lock": 0.6,
-    "range": 300.0,
-    "potency": 150.0
+    "range": 300,
+    "potency": 150
+  },
+  {
+    "id": "training_spell",
+    "name": "训练咏唱",
+    "type": "gcd",
+    "recast": 2.5,
+    "cast_time": 2,
+    "animation_lock": 0.6,
+    "range": 300,
+    "potency": 200
   }
 ]
