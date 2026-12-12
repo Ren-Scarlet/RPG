@@ -171,6 +171,8 @@ func _build_interface() -> void:
 	var player_panel := _make_anchored_panel(_root, Vector2(18, -194), Vector2(315, 180), Control.PRESET_BOTTOM_LEFT)
 	var player_layout := HBoxContainer.new()
 	player_layout.add_theme_constant_override("separation", 10)
+	player_layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	player_layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	player_panel.add_child(player_layout)
 	_avatar_panel = PanelContainer.new()
 	_avatar_panel.custom_minimum_size = Vector2(64, 72)
@@ -180,6 +182,7 @@ func _build_interface() -> void:
 	_avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var player_details := VBoxContainer.new()
 	player_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	player_details.custom_minimum_size.x = 190
 	player_layout.add_child(player_details)
 	var identity := HBoxContainer.new()
 	player_details.add_child(identity)
@@ -190,13 +193,13 @@ func _build_interface() -> void:
 	_resource_panel = CombatHUDResourcePanel.new()
 	player_details.add_child(_resource_panel)
 
-	var status_panel := _make_anchored_panel(_root, Vector2(345, -216), Vector2(620, 32), Control.PRESET_BOTTOM_LEFT)
+	var status_panel := _make_anchored_panel(_root, Vector2(340, -154), Vector2(620, 30), Control.PRESET_BOTTOM_LEFT)
 	_status_list = HFlowContainer.new()
 	_status_list.add_theme_constant_override("h_separation", 5)
 	_status_list.add_theme_constant_override("v_separation", 4)
 	status_panel.add_child(_status_list)
 
-	var action_panel := _make_anchored_panel(_root, Vector2(340, -126), Vector2(620, 110), Control.PRESET_BOTTOM_LEFT)
+	var action_panel := _make_anchored_panel(_root, Vector2(340, -12), Vector2(620, 116), Control.PRESET_BOTTOM_LEFT)
 	var action_layout := VBoxContainer.new()
 	action_panel.add_child(action_layout)
 	_gcd_label = _make_label(action_layout, "GCD 就绪", 11)
@@ -205,7 +208,7 @@ func _build_interface() -> void:
 	_action_list.add_theme_constant_override("separation", 4)
 	action_layout.add_child(_action_list)
 
-	_player_cast_panel = _make_anchored_panel(_root, Vector2(-325, -178), Vector2(650, 42), Control.PRESET_BOTTOM_RIGHT)
+	_player_cast_panel = _make_anchored_panel(_root, Vector2(340, -198), Vector2(620, 38), Control.PRESET_BOTTOM_LEFT)
 	var cast_layout := VBoxContainer.new()
 	_player_cast_panel.add_child(cast_layout)
 	_player_cast_name = _make_label(cast_layout, "施法", 11)
@@ -218,7 +221,7 @@ func _build_interface() -> void:
 	stats_panel.anchor_right = 1.0
 	stats_panel.anchor_bottom = 1.0
 	stats_panel.offset_left = -292
-	stats_panel.offset_top = -166
+	stats_panel.offset_top = -162
 	stats_panel.offset_right = -18
 	stats_panel.offset_bottom = -12
 	_root.add_child(stats_panel)
@@ -325,13 +328,20 @@ func _build_action_slots() -> void:
 	_action_slots.clear()
 	for action_id in controller.get_action_ids():
 		var slot := VBoxContainer.new()
-		slot.custom_minimum_size = Vector2(76, 60)
+		slot.custom_minimum_size = Vector2(76, 92)
+		slot.add_theme_constant_override("separation", 2)
 		_action_list.add_child(slot)
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(76, 48)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(68, 68)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		button.add_theme_font_size_override("font_size", 20)
 		button.pressed.connect(controller.use_action.bind(action_id))
 		slot.add_child(button)
+		var action_name := _make_label(slot, controller.get_action_name(action_id), 9)
+		action_name.custom_minimum_size = Vector2(76, 20)
+		action_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		action_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var shade := ColorRect.new()
 		shade.color = Color(0.02, 0.03, 0.05, 0.72)
 		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -347,15 +357,11 @@ func _build_action_slots() -> void:
 		cooldown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cooldown_label.visible = false
 		button.add_child(cooldown_label)
-		var cooldown_bar := ProgressBar.new()
-		cooldown_bar.custom_minimum_size = Vector2(70, 7)
-		cooldown_bar.show_percentage = false
-		slot.add_child(cooldown_bar)
 		_action_slots[action_id] = {
 			"button": button,
+			"name": action_name,
 			"shade": shade,
-			"cooldown_label": cooldown_label,
-			"bar": cooldown_bar
+			"cooldown_label": cooldown_label
 		}
 
 
@@ -375,7 +381,9 @@ func _refresh_action_slots() -> void:
 			cost_text += " %s:%s" % [str(resource.get("name", resource_id)), _format_number(float(costs[resource_id]))]
 		var queue_text := " · 队列" if controller.queued_action_id == action_id else ""
 		var combo_text := str(data.get("combo_hint", ""))
-		button.text = "%s\n%s%s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), cost_text, queue_text]
+		button.text = controller.get_action_hotkey(action_id)
+		var action_name := slot["name"] as Label
+		action_name.text = controller.get_action_name(action_id) + cost_text + queue_text
 		button.tooltip_text = str(data.get("description", "")) + (("\n" + combo_text) if not combo_text.is_empty() else "")
 		button.disabled = not controller.get_action_ready(action_id)
 
@@ -396,13 +404,10 @@ func _refresh_action_timers() -> void:
 		var maximum := controller.gcd_duration if is_gcd else controller.get_action_cooldown_duration(action_id)
 		var shade := slot["shade"] as ColorRect
 		var cooldown_label := slot["cooldown_label"] as Label
-		var cooldown_bar := slot["bar"] as ProgressBar
 		var cooling := remaining > 0.01
 		shade.visible = cooling
 		cooldown_label.visible = cooling
 		cooldown_label.text = "%.1f" % remaining if cooling else ""
-		cooldown_bar.max_value = maxf(0.1, maximum)
-		cooldown_bar.value = clampf(maximum - remaining, 0.0, maximum)
 
 
 func _refresh_cast_bars() -> void:
