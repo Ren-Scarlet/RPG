@@ -17,27 +17,34 @@ func _ready() -> void:
 	_player = get_parent().get_parent().get_node_or_null("CombatActor") as CombatActor
 	if not is_instance_valid(_player):
 		push_error("CombatStatisticsController 找不到玩家 CombatActor。")
+		return
+	get_tree().node_added.connect(_on_node_added)
+	for node in get_tree().get_nodes_in_group("combat_actors"):
+		_track_actor(node)
+
+
+func _on_node_added(node: Node) -> void:
+	if node is CombatActor:
+		call_deferred("_track_actor", node)
 
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	_track_actors()
 	for index in range(_damage_events.size() - 1, -1, -1):
 		if _elapsed - float(_damage_events[index].get("time", 0.0)) > 10.0:
 			_damage_events.remove_at(index)
 
 
-func _track_actors() -> void:
-	for node in get_tree().get_nodes_in_group("combat_actors"):
-		if not node is CombatActor:
-			continue
-		var actor := node as CombatActor
-		var id := actor.get_instance_id()
-		if _tracked.has(id):
-			continue
-		_tracked[id] = weakref(actor)
-		actor.damaged.connect(_on_actor_damaged.bind(actor))
-		actor.defeated.connect(_on_actor_defeated)
+func _track_actor(node: Node) -> void:
+	if not node is CombatActor:
+		return
+	var actor := node as CombatActor
+	var id := actor.get_instance_id()
+	if _tracked.has(id):
+		return
+	_tracked[id] = weakref(actor)
+	actor.damaged.connect(_on_actor_damaged.bind(actor))
+	actor.defeated.connect(_on_actor_defeated)
 
 
 func _on_actor_damaged(amount: float, source: CombatActor, victim: CombatActor) -> void:
