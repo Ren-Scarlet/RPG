@@ -50,30 +50,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_TAB:
 				_cycle_target()
-				_mark_input_handled()
 			KEY_F:
 				_set_focus_target()
-				_mark_input_handled()
 			KEY_1:
 				use_action("basic_weaponskill")
-				_mark_input_handled()
 			KEY_2:
 				use_action("test_ability")
-				_mark_input_handled()
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var player := get_parent() as Node2D
 		if player != null:
 			_select_target_at(player.get_global_mouse_position())
 
-
-func _mark_input_handled() -> void:
-	if not is_inside_tree():
-		return
-
-	var viewport := get_viewport()
-	if viewport != null:
-		viewport.set_input_as_handled()
 
 
 func _load_actions() -> void:
