@@ -99,6 +99,7 @@ func _interact() -> void:
 		"smithy":
 			status_label.text = "铁匠铺暂未开放。"
 		"task_board":
+			_save_player_position()
 			get_tree().change_scene_to_file(TASK_BOARD_SCENE_PATH)
 		"shop":
 			status_label.text = "商店暂未开放。"
@@ -115,6 +116,7 @@ func _depart_for_task() -> void:
 		status_label.text = "当前委托没有有效的副本场景。"
 		push_error("当前任务没有有效的副本场景：" + map_scene_path)
 		return
+	_save_player_position()
 	get_tree().change_scene_to_file(map_scene_path)
 
 
