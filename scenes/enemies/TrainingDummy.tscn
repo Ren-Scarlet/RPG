@@ -1,22 +1,31 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/combat_actor.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/combat/boss_timeline_controller.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/combat/boss_mechanic_controller.gd" id="3"]
 
 [node name="TrainingDummy" type="Node2D"]
 
 [node name="Body" type="Polygon2D" parent="."]
 color = Color(0.72, 0.48, 0.25, 1)
-polygon = PackedVector2Array(-28, -34, 28, -34, 34, -12, 34, 22, 18, 38, -18, 38, -34, 22, -34, -12)
+polygon = PackedVector2Array(-34, -42, 34, -42, 42, -14, 42, 28, 22, 46, -22, 46, -42, 28, -42, -14)
 
 [node name="SelectionRing" type="Line2D" parent="."]
 visible = false
 width = 3.0
 default_color = Color(1, 0.83, 0.35, 1)
-points = PackedVector2Array(-44, 0, -31, -31, 0, -44, 31, -31, 44, 0, 31, 31, 0, 44, -31, 31, -44, 0)
+points = PackedVector2Array(-52, 0, -37, -37, 0, -52, 37, -37, 52, 0, 37, 37, 0, 52, -37, 37, -52, 0)
 
 [node name="CombatActor" type="Node" parent="."]
 script = ExtResource("1")
-display_name = "训练木人"
+display_name = "试炼巨像"
 faction = &"enemy"
-max_hp = 10000.0
-target_radius = 54.0
+max_hp = 3000.0
+target_radius = 62.0
+is_boss = true
+
+[node name="MechanicController" type="Node2D" parent="."]
+script = ExtResource("3")
+
+[node name="TimelineController" type="Node" parent="."]
+script = ExtResource("2")

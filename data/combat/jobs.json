@@ -1,0 +1,28 @@
+[
+  {
+    "id": "adventurer",
+    "name": "冒险者（战斗测试模板）",
+    "resource_name": "战意",
+    "resource_max": 100,
+    "resource_initial": 50,
+    "resource_regen": 0,
+    "passives": [
+      {
+        "trigger": "gcd_hit",
+        "resource_gain": 2
+      },
+      {
+        "trigger": "ability_hit",
+        "resource_gain": 3
+      },
+      {
+        "trigger": "auto_attack_hit",
+        "resource_gain": 1
+      },
+      {
+        "trigger": "damage_taken",
+        "resource_gain": 3
+      }
+    ]
+  }
+]

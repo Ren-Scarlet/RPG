@@ -1,0 +1,67 @@
+[
+  {
+    "name": "第一阶段",
+    "hp_threshold": 1.0,
+    "events": [
+      {
+        "time": 2.0,
+        "name": "大地震击",
+        "cast_time": 2.5,
+        "mechanic": {
+          "shape": "circle",
+          "radius": 150,
+          "damage": 180
+        }
+      },
+      {
+        "time": 8.0,
+        "name": "岩脊直线",
+        "cast_time": 2.0,
+        "mechanic": {
+          "shape": "line",
+          "length": 620,
+          "width": 120,
+          "damage": 220
+        }
+      },
+      {
+        "time": 15.0,
+        "name": "正面扇击",
+        "cast_time": 2.0,
+        "mechanic": {
+          "shape": "cone",
+          "length": 420,
+          "angle": 85,
+          "damage": 200
+        }
+      }
+    ]
+  },
+  {
+    "name": "狂暴阶段",
+    "hp_threshold": 0.5,
+    "events": [
+      {
+        "time": 1.5,
+        "name": "崩裂大地",
+        "cast_time": 2.0,
+        "mechanic": {
+          "shape": "circle",
+          "radius": 190,
+          "damage": 260
+        }
+      },
+      {
+        "time": 7.0,
+        "name": "终结冲击",
+        "cast_time": 2.5,
+        "mechanic": {
+          "shape": "cone",
+          "length": 520,
+          "angle": 110,
+          "damage": 300
+        }
+      }
+    ]
+  }
+]

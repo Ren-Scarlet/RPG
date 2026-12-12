@@ -2,6 +2,7 @@
   {
     "id": "test_adventurer",
     "name": "测试冒险者",
-    "description": "用于当前开发阶段的测试角色。可以进入据点并前往测试副本。"
+    "job_id": "adventurer",
+    "description": "用于验证职业资源、技能循环、状态效果与 Boss 机制的战斗模板。"
   }
 ]

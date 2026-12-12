@@ -1,30 +1,125 @@
 [
   {
     "id": "basic_weaponskill",
-    "name": "训练战技",
+    "name": "基础斩击",
+    "hotkey": "1",
     "type": "gcd",
     "recast": 2.5,
     "animation_lock": 0.6,
-    "range": 300,
-    "potency": 100
+    "range": 180,
+    "potency": 100,
+    "resource_gain": 10
   },
   {
     "id": "test_ability",
-    "name": "训练能力技",
+    "name": "战意爆发",
+    "hotkey": "2",
     "type": "ability",
     "cooldown": 15,
     "animation_lock": 0.6,
-    "range": 300,
-    "potency": 150
+    "range": 180,
+    "potency": 80,
+    "resource_gain": 20
   },
   {
     "id": "training_spell",
-    "name": "训练咏唱",
+    "name": "蓄力斩",
+    "hotkey": "3",
     "type": "gcd",
     "recast": 2.5,
     "cast_time": 2,
     "animation_lock": 0.6,
-    "range": 300,
-    "potency": 200
+    "range": 240,
+    "potency": 200,
+    "resource_cost": 10
+  },
+  {
+    "id": "bleeding_strike",
+    "name": "裂伤斩",
+    "hotkey": "4",
+    "type": "gcd",
+    "recast": 2.5,
+    "animation_lock": 0.6,
+    "range": 180,
+    "potency": 45,
+    "resource_gain": 10,
+    "effects": [
+      {
+        "id": "bleeding",
+        "name": "流血",
+        "kind": "dot",
+        "duration": 12,
+        "interval": 3,
+        "potency": 25,
+        "target": "enemy"
+      }
+    ]
+  },
+  {
+    "id": "battle_mend",
+    "name": "战斗调息",
+    "hotkey": "5",
+    "type": "ability",
+    "cooldown": 20,
+    "animation_lock": 0.6,
+    "range": 0,
+    "requires_target": false,
+    "healing": 180,
+    "resource_cost": 20,
+    "effects": [
+      {
+        "id": "battle_focus",
+        "name": "战斗专注",
+        "kind": "buff",
+        "stat": "outgoing_damage",
+        "modifier": 1.2,
+        "duration": 10,
+        "target": "self"
+      }
+    ]
+  },
+  {
+    "id": "expose_strike",
+    "name": "破甲斩",
+    "hotkey": "6",
+    "type": "gcd",
+    "recast": 2.5,
+    "animation_lock": 0.6,
+    "range": 180,
+    "potency": 35,
+    "resource_gain": 10,
+    "effects": [
+      {
+        "id": "exposed",
+        "name": "破绽",
+        "kind": "debuff",
+        "stat": "incoming_damage",
+        "modifier": 1.15,
+        "duration": 10,
+        "target": "enemy"
+      }
+    ]
+  },
+  {
+    "id": "battle_regeneration",
+    "name": "战地急救",
+    "hotkey": "7",
+    "type": "ability",
+    "cooldown": 25,
+    "animation_lock": 0.6,
+    "range": 0,
+    "requires_target": false,
+    "resource_cost": 15,
+    "effects": [
+      {
+        "id": "regeneration",
+        "name": "持续恢复",
+        "kind": "hot",
+        "duration": 10,
+        "interval": 2,
+        "potency": 35,
+        "target": "self"
+      }
+    ]
   }
 ]

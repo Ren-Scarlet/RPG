@@ -34,7 +34,7 @@ position_smoothing_speed = 6.0
 script = ExtResource("2")
 display_name = "测试冒险者"
 faction = &"player"
-max_hp = 1000.0
+max_hp = 1200.0
 target_radius = 30.0
 
 [node name="CombatController" type="Node" parent="."]
