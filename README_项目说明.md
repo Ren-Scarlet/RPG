@@ -96,7 +96,7 @@ HUD 按原型信息结构实现，而非复制原型中的武士资源显示：
 
 ## 代码职责
 
-- scripts/core：游戏入口、运行时任务状态、通用 JSON 数组读取。
+- scripts/core：游戏入口、运行时任务状态、通用 JSON 数组读取与统一 ID 去重入口（load_unique_array）；角色、任务、职业、技能数据均通过同一规则忽略缺失/重复 ID 条目。
 - scripts/player/player_controller.gd：玩家通用移动与摄像机边界，读取 CombatActor 死亡状态。
 - scripts/combat/combat_actor.gd：战斗单位 HP、多资源、状态效果与仇恨唯一状态源。
 - scripts/combat/combat_controller.gd：玩家技能执行、GCD、队列、读条和键位绑定。
