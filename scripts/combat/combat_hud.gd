@@ -1,5 +1,5 @@
 extends CanvasLayer
-## 战斗 HUD：通过战斗事件更新目标信息，只读取控制器的冷却状态。
+## 战斗 HUD：通过战斗事件更新目标信息，只读取控制器的冷却与读条状态。
 
 var controller: CombatController
 var _bound_target: CombatActor
@@ -8,6 +8,9 @@ var target_name_label: Label
 var target_hp_label: Label
 var target_hp_bar: ProgressBar
 var focus_label: Label
+var cast_panel: PanelContainer
+var cast_label: Label
+var cast_bar: ProgressBar
 var gcd_label: Label
 var gcd_bar: ProgressBar
 var weaponskill_label: Label
@@ -33,6 +36,7 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(controller):
 		return
 	_update_cooldowns()
+	_update_cast()
 
 
 func _build_interface() -> void:
@@ -69,6 +73,24 @@ func _build_interface() -> void:
 	focus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(focus_label)
 
+	cast_panel = PanelContainer.new()
+	cast_panel.position = Vector2(420, 120)
+	cast_panel.size = Vector2(440, 62)
+	cast_panel.visible = false
+	root.add_child(cast_panel)
+
+	var cast_layout := VBoxContainer.new()
+	cast_panel.add_child(cast_layout)
+
+	cast_label = Label.new()
+	cast_label.text = "施法中"
+	cast_layout.add_child(cast_label)
+
+	cast_bar = ProgressBar.new()
+	cast_bar.custom_minimum_size = Vector2(420, 14)
+	cast_bar.show_percentage = false
+	cast_layout.add_child(cast_bar)
+
 	var action_panel := PanelContainer.new()
 	action_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	action_panel.offset_left = -250
@@ -104,11 +126,12 @@ func _build_interface() -> void:
 	ability_label.text = "2 训练能力技"
 	slots.add_child(ability_label)
 
-	message_label = Label.new()
-	message_label.position = Vector2(20, 122)
-	message_label.size = Vector2(360, 54)
-	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	root.add_child(message_label)
+	var message_label_node := Label.new()
+	message_label_node.position = Vector2(20, 122)
+	message_label_node.size = Vector2(360, 54)
+	message_label_node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root.add_child(message_label_node)
+	message_label = message_label_node
 
 
 func _on_target_changed(target: CombatActor) -> void:
@@ -155,3 +178,18 @@ func _update_cooldowns() -> void:
 		ability_label.text = "2 训练能力技　就绪"
 
 	weaponskill_label.text = "1 训练战技　%s" % ("队列中" if not controller.queued_action_id.is_empty() else "就绪")
+
+
+func _update_cast() -> void:
+	var casting := controller.is_casting()
+	cast_panel.visible = casting
+	if not casting:
+		return
+
+	cast_bar.max_value = maxf(0.01, controller.cast_duration)
+	cast_bar.value = controller.cast_duration - controller.cast_remaining
+	cast_label.text = "施法中：%s　%.1f / %.1f 秒" % [
+		controller.get_cast_action_name(),
+		controller.cast_duration - controller.cast_remaining,
+		controller.cast_duration
+	]
