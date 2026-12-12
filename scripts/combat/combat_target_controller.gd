@@ -3,8 +3,44 @@ class_name CombatTargetController
 ## 目标选择唯一实现：当前目标、焦点目标与敌对目标列表均由此模块维护。
 signal target_changed(target: CombatActor)
 signal focus_target_changed(target: CombatActor)
+signal targets_changed
 var current_target: CombatActor
 var focus_target: CombatActor
+var _tracked_hostiles: Dictionary = {}
+
+
+func _ready() -> void:
+	get_tree().node_added.connect(_on_node_added)
+	get_tree().node_removed.connect(_on_node_removed)
+	for node in get_tree().get_nodes_in_group("combat_actors"):
+		_register_actor(node)
+
+
+func _on_node_added(node: Node) -> void:
+	if node is CombatActor:
+		call_deferred("_register_actor", node)
+
+
+func _on_node_removed(node: Node) -> void:
+	if node is CombatActor and _tracked_hostiles.erase(node.get_instance_id()):
+		targets_changed.emit()
+
+
+func _register_actor(node: Node) -> void:
+	if not node is CombatActor:
+		return
+	var actor := node as CombatActor
+	var actor_id := actor.get_instance_id()
+	if actor.faction != &"enemy" or _tracked_hostiles.has(actor_id):
+		return
+	_tracked_hostiles[actor_id] = weakref(actor)
+	if not actor.defeated.is_connected(_on_hostile_defeated):
+		actor.defeated.connect(_on_hostile_defeated)
+	targets_changed.emit()
+
+
+func _on_hostile_defeated(_actor: CombatActor) -> void:
+	targets_changed.emit()
 func get_hostile_targets() -> Array[CombatActor]:
 	var targets: Array[CombatActor] = []
 	for node in get_tree().get_nodes_in_group("combat_actors"):
