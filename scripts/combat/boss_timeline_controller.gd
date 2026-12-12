@@ -18,6 +18,7 @@ var _phase_index := -1
 var _phase_elapsed := 0.0
 var _event_index := 0
 var _combat_started := false
+var _active_mechanic_id := -1
 
 func _ready() -> void:
 	add_to_group("boss_timeline")
@@ -43,6 +44,9 @@ func _process(delta: float) -> void:
 		cast_remaining = maxf(0.0, cast_remaining - delta)
 		if cast_remaining <= 0.0:
 			is_casting = false
+			if is_instance_valid(_mechanic) and _active_mechanic_id >= 0:
+				_mechanic.resolve_mechanic(_active_mechanic_id)
+			_active_mechanic_id = -1
 			cast_changed.emit(false, cast_name, 0.0, cast_duration)
 	_phase_elapsed += delta
 	if is_casting:
@@ -90,10 +94,12 @@ func _begin_event(event: Dictionary) -> void:
 	cast_changed.emit(is_casting, cast_name, cast_remaining, cast_duration)
 	var mechanic_data: Dictionary = event.get("mechanic", {})
 	if not mechanic_data.is_empty() and is_instance_valid(_mechanic):
-		var configured: Dictionary = mechanic_data.duplicate(true)
-		configured["cast_time"] = cast_duration
-		if not _mechanic.start_mechanic(configured, _boss):
+		_active_mechanic_id = _mechanic.start_mechanic(mechanic_data, _boss)
+		if _active_mechanic_id < 0:
 			push_warning("Boss 机制未能启动：%s" % cast_name)
+		elif cast_duration <= 0.0:
+			_mechanic.resolve_mechanic(_active_mechanic_id)
+			_active_mechanic_id = -1
 
 func _cancel_current_event() -> void:
 	is_casting = false
@@ -101,8 +107,9 @@ func _cancel_current_event() -> void:
 	cast_duration = 0.0
 	cast_name = ""
 	cast_changed.emit(false, "", 0.0, 0.0)
-	if is_instance_valid(_mechanic):
-		_mechanic.cancel_mechanic()
+	if is_instance_valid(_mechanic) and _active_mechanic_id >= 0:
+		_mechanic.cancel_mechanic(_active_mechanic_id)
+	_active_mechanic_id = -1
 
 func _stop_timeline() -> void:
 	if not _combat_started and not is_casting:
