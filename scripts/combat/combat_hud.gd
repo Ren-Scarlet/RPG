@@ -47,6 +47,7 @@ var _settings_list: VBoxContainer
 var _settings_hint: Label
 var _action_slots: Dictionary = {}
 var _enemy_rows: Dictionary = {}
+var _enemy_empty_label: Label
 var _status_rows: Dictionary = {}
 
 
@@ -460,7 +461,6 @@ func _refresh_action_timers() -> void:
 		var data := controller.get_action_data(action_id)
 		var is_gcd := str(data.get("type", "")) == "gcd"
 		var remaining := controller.gcd_remaining if is_gcd else controller.get_action_cooldown(action_id)
-		var maximum := controller.gcd_duration if is_gcd else controller.get_action_cooldown_duration(action_id)
 		var shade := slot["shade"] as ColorRect
 		var cooldown_label := slot["cooldown_label"] as Label
 		var cooling := remaining > 0.01
@@ -564,12 +564,11 @@ func _refresh_enemy_list() -> void:
 				button.queue_free()
 			_enemy_rows.erase(actor_id)
 	if targets.is_empty() and _enemy_rows.is_empty():
-		if _enemy_list.get_child_count() == 0:
-			_make_label(_enemy_list, "当前没有存活敌人", 11)
-	else:
-		for child in _enemy_list.get_children():
-			if child is Label and child.text == "当前没有存活敌人":
-				child.queue_free()
+		if not is_instance_valid(_enemy_empty_label):
+			_enemy_empty_label = _make_label(_enemy_list, "当前没有存活敌人", 11)
+	elif is_instance_valid(_enemy_empty_label):
+		_enemy_empty_label.queue_free()
+		_enemy_empty_label = null
 
 
 func _update_enemy_health_labels() -> void:
