@@ -2,33 +2,32 @@ extends Node2D
 class_name BossMechanicController
 ## 可复用场地机制库：支持多个独立预警同时存在，并统一结算/取消。
 var _active_mechanics: Array[Dictionary] = []
+var _next_mechanic_id := 1
 
-func start_mechanic(data: Dictionary, boss: CombatActor) -> bool:
+func start_mechanic(data: Dictionary, boss: CombatActor) -> int:
 	if not is_instance_valid(boss) or not boss.is_alive():
-		return false
+		return -1
 	var shape := str(data.get("shape", "circle"))
 	if not ["circle", "line", "cone"].has(shape):
 		push_warning("未支持的 Boss 机制形状：%s" % shape)
-		return false
+		return -1
 	var target := _find_target(boss)
 	if not is_instance_valid(target):
-		return false
+		return -1
+	var mechanic_id := _next_mechanic_id
+	_next_mechanic_id += 1
 	var origin := boss.get_world_position()
 	var target_position := target.get_world_position()
-	var entry := {
+	_active_mechanics.append({
+		"id": mechanic_id,
 		"data": data.duplicate(true),
 		"boss": boss,
 		"origin": origin,
 		"target": target_position,
-		"direction": (target_position - origin).normalized(),
-		"remaining": maxf(0.0, float(data.get("cast_time", 2.0)))
-	}
-	if float(entry["remaining"]) <= 0.0:
-		_resolve_mechanic(entry)
-	else:
-		_active_mechanics.append(entry)
-		queue_redraw()
-	return true
+		"direction": (target_position - origin).normalized()
+	})
+	queue_redraw()
+	return mechanic_id
 
 func _find_target(boss: CombatActor) -> CombatActor:
 	var nearest: CombatActor
@@ -42,20 +41,15 @@ func _find_target(boss: CombatActor) -> CombatActor:
 			nearest_distance = distance
 	return nearest
 
-func _process(delta: float) -> void:
+func resolve_mechanic(mechanic_id: int) -> void:
 	for index in range(_active_mechanics.size() - 1, -1, -1):
-		var entry: Dictionary = _active_mechanics[index]
-		var boss := entry.get("boss") as CombatActor
-		if not is_instance_valid(boss) or not boss.is_alive():
-			_active_mechanics.remove_at(index)
+		if int(_active_mechanics[index].get("id", -1)) != mechanic_id:
 			continue
-		entry["remaining"] = maxf(0.0, float(entry["remaining"]) - delta)
-		if float(entry["remaining"]) <= 0.0:
-			_resolve_mechanic(entry)
-			_active_mechanics.remove_at(index)
-		else:
-			_active_mechanics[index] = entry
-	queue_redraw()
+		var entry: Dictionary = _active_mechanics[index]
+		_active_mechanics.remove_at(index)
+		_resolve_mechanic(entry)
+		queue_redraw()
+		return
 
 func _draw() -> void:
 	for entry in _active_mechanics:
@@ -123,9 +117,12 @@ func _resolve_mechanic(entry: Dictionary) -> void:
 		if hit:
 			node.take_damage(damage, boss)
 
-func cancel_mechanic() -> void:
-	_active_mechanics.clear()
-	queue_redraw()
+func cancel_mechanic(mechanic_id: int) -> void:
+	for index in range(_active_mechanics.size() - 1, -1, -1):
+		if int(_active_mechanics[index].get("id", -1)) == mechanic_id:
+			_active_mechanics.remove_at(index)
+			queue_redraw()
+			return
 
 func get_active_mechanic_count() -> int:
 	return _active_mechanics.size()
