@@ -418,7 +418,15 @@ func _refresh_action_slots() -> void:
 			var icon_fallback := slot["fallback"] as Label
 			var texture: Texture2D
 			if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
-				texture = load(icon_path) as Texture2D
+				var atlas_texture := load(icon_path) as Texture2D
+				var region: Array = data.get("icon_region", [])
+				if is_instance_valid(atlas_texture) and region.size() == 4:
+					var atlas_region := AtlasTexture.new()
+					atlas_region.atlas = atlas_texture
+					atlas_region.region = Rect2(float(region[0]), float(region[1]), float(region[2]), float(region[3]))
+					texture = atlas_region
+				else:
+					texture = atlas_texture
 			icon_view.texture = texture
 			icon_view.visible = is_instance_valid(texture)
 			icon_fallback.visible = not is_instance_valid(texture)
