@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/combat/combat_actor.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/combat/combat_target_controller.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/combat/combat_job_controller.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/combat/combat_auto_attack_controller.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/combat/combat_statistics_controller.gd" id="7"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 18.0
@@ -51,3 +52,6 @@ script = ExtResource("5")
 
 [node name="AutoAttackController" type="Node" parent="CombatController"]
 script = ExtResource("6")
+
+[node name="StatisticsController" type="Node" parent="CombatController"]
+script = ExtResource("7")

@@ -1,5 +1,5 @@
 extends Node2D
-## 测试副本流程：加载地面、障碍、玩家、训练木人与任务/战斗 HUD。
+## 测试副本流程：加载地图、玩家、训练目标与通用战斗 HUD。
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/characters/TestPlayer.tscn")
 const GROUND_SCENE: PackedScene = preload("res://scenes/maps/BasicGround.tscn")
@@ -11,6 +11,7 @@ var player: CharacterBody2D
 
 
 func _ready() -> void:
+	RunState.start_task_timer()
 	add_child(GROUND_SCENE.instantiate())
 	_build_obstacles()
 	_spawn_player()
@@ -64,34 +65,21 @@ func _build_hud() -> void:
 	add_child(layer)
 	var interface := Control.new()
 	interface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	interface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(interface)
-
-	var task_panel := PanelContainer.new()
-	task_panel.position = Vector2(20, 20)
-	task_panel.size = Vector2(360, 90)
-	interface.add_child(task_panel)
-
-	var task_label := Label.new()
-	var task_title := str(RunState.current_task.get("title", "自由测试地图"))
-	task_label.text = "当前任务：" + task_title + "\nWASD / 方向键移动"
-	task_label.add_theme_font_size_override("font_size", 18)
-	task_panel.add_child(task_label)
-
 	var return_button := Button.new()
 	return_button.text = "返回据点"
 	return_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	return_button.offset_left = -160
-	return_button.offset_top = 20
-	return_button.offset_right = -20
-	return_button.offset_bottom = 68
+	return_button.offset_top = 16
+	return_button.offset_right = -18
+	return_button.offset_bottom = 60
 	return_button.pressed.connect(_on_return_pressed)
 	interface.add_child(return_button)
-
 	var combat_hud := COMBAT_HUD_SCENE.instantiate()
 	add_child(combat_hud)
 	combat_hud.bind_controller(player.get_node("CombatController"))
 
 
 func _on_return_pressed() -> void:
+	RunState.stop_task_timer()
 	get_tree().change_scene_to_file("res://scenes/hub/Hub.tscn")

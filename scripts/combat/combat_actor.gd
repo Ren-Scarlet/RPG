@@ -1,26 +1,27 @@
 extends Node
 class_name CombatActor
-## 战斗单位唯一状态源：生命、职业资源、状态效果与仇恨由单位自身持有。
+## 战斗单位唯一状态源：生命、任意数量的职业资源、状态效果与仇恨。
+
 signal health_changed(current_hp: float, maximum_hp: float)
-signal resource_changed(current: float, maximum: float, resource_name: String)
+signal resources_changed
 signal status_changed
 signal enmity_changed
 signal damaged(amount: float, source: CombatActor)
 signal defeated(actor: CombatActor)
+
 @export var display_name := "未命名目标"
 @export var faction: StringName = &"enemy"
 @export var max_hp := 1000.0
 @export var target_radius := 40.0
 @export var is_boss := false
-@export var resource_name := "职业资源"
-@export var max_resource := 100.0
-@export var initial_resource := 0.0
-@export var resource_regen_per_second := 0.0
+
 var current_hp := 0.0
-var current_resource := 0.0
 var statuses: Dictionary = {}
 var enmity: Dictionary = {}
+var _resources: Dictionary = {}
+var _resource_order: Array[String] = []
 var _entity: Node2D
+
 
 func _ready() -> void:
 	_entity = get_parent() as Node2D
@@ -29,18 +30,27 @@ func _ready() -> void:
 		return
 	max_hp = maxf(1.0, max_hp)
 	current_hp = max_hp
-	current_resource = clampf(initial_resource, 0.0, max_resource)
 	add_to_group("combat_actors")
 	if is_boss:
 		add_to_group("bosses")
 	health_changed.emit(current_hp, max_hp)
-	resource_changed.emit(current_resource, max_resource, resource_name)
+
 
 func _process(delta: float) -> void:
 	if not is_alive():
 		return
-	if resource_regen_per_second > 0.0 and current_resource < max_resource:
-		set_resource(current_resource + resource_regen_per_second * delta)
+	var resource_updated := false
+	for resource_id in _resource_order:
+		var resource: Dictionary = _resources[resource_id]
+		var regeneration := float(resource.get("regeneration", 0.0))
+		var current := float(resource.get("current", 0.0))
+		var maximum := float(resource.get("maximum", 0.0))
+		if regeneration > 0.0 and current < maximum:
+			resource["current"] = minf(maximum, current + regeneration * delta)
+			_resources[resource_id] = resource
+			resource_updated = true
+	if resource_updated:
+		resources_changed.emit()
 	var expired: Array[String] = []
 	for status_id in statuses.keys():
 		var status: Dictionary = statuses[status_id]
@@ -64,11 +74,83 @@ func _process(delta: float) -> void:
 	if not expired.is_empty():
 		status_changed.emit()
 
+
 func get_world_position() -> Vector2:
 	return _entity.global_position if is_instance_valid(_entity) else Vector2.ZERO
 
+
 func is_alive() -> bool:
 	return is_instance_valid(_entity) and current_hp > 0.0
+
+
+func configure_resources(definitions: Array) -> void:
+	_resources.clear()
+	_resource_order.clear()
+	for definition in definitions:
+		if not definition is Dictionary:
+			continue
+		var resource_id := str(definition.get("id", ""))
+		if resource_id.is_empty() or _resources.has(resource_id):
+			continue
+		var maximum := maxf(0.0, float(definition.get("maximum", definition.get("max", 0.0))))
+		var initial := clampf(float(definition.get("initial", 0.0)), 0.0, maximum)
+		_resources[resource_id] = {
+			"id": resource_id,
+			"name": str(definition.get("name", resource_id)),
+			"current": initial,
+			"maximum": maximum,
+			"regeneration": maxf(0.0, float(definition.get("regeneration", definition.get("regen", 0.0)))),
+			"display": definition.get("display", {"type": "bar"}).duplicate(true),
+			"icon": str(definition.get("icon", "")),
+			"visible": bool(definition.get("visible", true)),
+			"order": int(definition.get("order", _resource_order.size()))
+		}
+		_resource_order.append(resource_id)
+	_resource_order.sort_custom(func(a: String, b: String) -> bool:
+		return int(_resources[a].get("order", 0)) < int(_resources[b].get("order", 0))
+	)
+	resources_changed.emit()
+
+
+func get_resource_ids() -> Array[String]:
+	return _resource_order.duplicate()
+
+
+func get_resource_data(resource_id: String) -> Dictionary:
+	return (_resources.get(resource_id, {}) as Dictionary).duplicate(true)
+
+
+func get_resources() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for resource_id in _resource_order:
+		result.append(get_resource_data(resource_id))
+	return result
+
+
+func get_resource_value(resource_id: String = "primary") -> float:
+	return float(_resources.get(resource_id, {}).get("current", 0.0))
+
+
+func set_resource(value: float, resource_id: String = "primary") -> void:
+	if not _resources.has(resource_id):
+		return
+	var resource: Dictionary = _resources[resource_id]
+	var next_value := clampf(value, 0.0, float(resource.get("maximum", 0.0)))
+	if is_equal_approx(float(resource.get("current", 0.0)), next_value):
+		return
+	resource["current"] = next_value
+	_resources[resource_id] = resource
+	resources_changed.emit()
+
+
+func spend_resource(amount: float, resource_id: String = "primary") -> bool:
+	if amount <= 0.0:
+		return true
+	if not is_alive() or not _resources.has(resource_id) or get_resource_value(resource_id) < amount:
+		return false
+	set_resource(get_resource_value(resource_id) - amount, resource_id)
+	return true
+
 
 func get_outgoing_damage_multiplier() -> float:
 	var multiplier := 1.0
@@ -79,6 +161,7 @@ func get_outgoing_damage_multiplier() -> float:
 			multiplier *= 1.0 + (base - 1.0) * stacks
 	return maxf(0.0, multiplier)
 
+
 func get_incoming_damage_multiplier() -> float:
 	var multiplier := 1.0
 	for status in statuses.values():
@@ -87,6 +170,7 @@ func get_incoming_damage_multiplier() -> float:
 			var stacks := maxi(1, int(status.get("stacks", 1)))
 			multiplier *= maxf(0.0, 1.0 + (base - 1.0) * stacks)
 	return maxf(0.0, multiplier)
+
 
 func take_damage(amount: float, source: CombatActor = null) -> void:
 	if not is_alive() or amount <= 0.0:
@@ -109,6 +193,7 @@ func take_damage(amount: float, source: CombatActor = null) -> void:
 			_entity.modulate = Color(0.45, 0.45, 0.45, 1.0)
 		defeated.emit(self)
 
+
 func heal(amount: float) -> void:
 	if not is_alive() or amount <= 0.0:
 		return
@@ -117,26 +202,6 @@ func heal(amount: float) -> void:
 	if not is_equal_approx(previous, current_hp):
 		health_changed.emit(current_hp, max_hp)
 
-func configure_resource(name: String, maximum: float, initial: float, regeneration: float) -> void:
-	resource_name = name
-	max_resource = maxf(0.0, maximum)
-	resource_regen_per_second = maxf(0.0, regeneration)
-	set_resource(initial)
-
-func set_resource(value: float) -> void:
-	var next_value := clampf(value, 0.0, max_resource)
-	if is_equal_approx(current_resource, next_value):
-		return
-	current_resource = next_value
-	resource_changed.emit(current_resource, max_resource, resource_name)
-
-func spend_resource(amount: float) -> bool:
-	if amount <= 0.0:
-		return true
-	if not is_alive() or current_resource < amount:
-		return false
-	set_resource(current_resource - amount)
-	return true
 
 func apply_status(data: Dictionary) -> void:
 	if not is_alive():
@@ -175,9 +240,18 @@ func apply_status(data: Dictionary) -> void:
 	}
 	status_changed.emit()
 
+
+func get_statuses() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for status in statuses.values():
+		result.append(status.duplicate(true))
+	return result
+
+
 func remove_status(status_id: String) -> void:
 	if statuses.erase(status_id):
 		status_changed.emit()
+
 
 func _apply_status_tick(status: Dictionary) -> void:
 	var potency := maxf(0.0, float(status.get("potency", 0.0))) * maxi(1, int(status.get("stacks", 1)))
@@ -188,6 +262,7 @@ func _apply_status_tick(status: Dictionary) -> void:
 		"hot":
 			heal(potency)
 
+
 func add_enmity(source: CombatActor, amount: float) -> void:
 	if not is_instance_valid(source) or amount <= 0.0:
 		return
@@ -195,6 +270,7 @@ func add_enmity(source: CombatActor, amount: float) -> void:
 	var previous: Dictionary = enmity.get(key, {})
 	enmity[key] = {"actor": weakref(source), "value": float(previous.get("value", 0.0)) + amount}
 	enmity_changed.emit()
+
 
 func get_enmity_list() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -210,6 +286,7 @@ func get_enmity_list() -> Array[Dictionary]:
 	)
 	return result
 
+
 func get_status_summary() -> Array[String]:
 	var result: Array[String] = []
 	for status in statuses.values():
@@ -217,6 +294,7 @@ func get_status_summary() -> Array[String]:
 		var stack_text := " ×%d" % stacks if stacks > 1 else ""
 		result.append("%s%s %.0f秒" % [str(status["name"]), stack_text, ceilf(float(status["remaining"]))])
 	return result
+
 
 func set_selected(selected: bool) -> void:
 	if not is_instance_valid(_entity):

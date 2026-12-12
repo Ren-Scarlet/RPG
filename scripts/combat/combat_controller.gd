@@ -1,13 +1,18 @@
 extends Node
 class_name CombatController
-## 玩家战斗唯一入口：协调目标、职业、自动攻击与技能执行生命周期。
+## 玩家战斗唯一入口：目标、技能、冷却、读条与按键绑定均由此协调。
+
 signal target_changed(target: CombatActor)
 signal focus_target_changed(target: CombatActor)
 signal message_changed(message: String)
+
 const ACTION_DATA_PATH := "res://data/combat/actions.json"
+const KEYBINDINGS_PATH := "user://combat_keybindings.cfg"
 const JSON_DATA_LOADER = preload("res://scripts/core/json_data_loader.gd")
 const QUEUE_WINDOW := 0.5
 const CAST_MOVEMENT_TOLERANCE := 2.0
+const RESERVED_KEYS := [KEY_ESCAPE, KEY_TAB, KEY_F, KEY_T, KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
+
 var gcd_remaining := 0.0
 var gcd_duration := 2.5
 var animation_lock_remaining := 0.0
@@ -16,8 +21,11 @@ var last_message := ""
 var casting_action_id := ""
 var cast_remaining := 0.0
 var cast_duration := 0.0
+
 var _actions: Dictionary = {}
+var _action_order: Array[String] = []
 var _cooldowns: Dictionary = {}
+var _keybindings: Dictionary = {}
 var _cast_target: CombatActor
 var _cast_start_position := Vector2.ZERO
 var _player_actor: CombatActor
@@ -25,6 +33,7 @@ var _targeting: CombatTargetController
 var _job: CombatJobController
 var _auto_attack: CombatAutoAttackController
 var _combat_active := true
+
 
 func _ready() -> void:
 	_player_actor = get_parent().get_node_or_null("CombatActor") as CombatActor
@@ -44,15 +53,53 @@ func _ready() -> void:
 	_player_actor.damaged.connect(_on_player_damaged)
 	_player_actor.defeated.connect(_on_player_defeated)
 	_load_actions()
+	_load_keybindings()
+
 
 func _get_selected_job_id() -> String:
 	var selected: Dictionary = get_tree().root.get_meta("selected_character", {})
 	return str(selected.get("job_id", "adventurer"))
 
+
 func _load_actions() -> void:
 	for entry in JSON_DATA_LOADER.load_array(ACTION_DATA_PATH, "战斗技能"):
 		if entry is Dictionary and entry.has("id") and entry.has("type"):
-			_actions[str(entry["id"])] = entry
+			var action_id := str(entry["id"])
+			_actions[action_id] = entry
+			_action_order.append(action_id)
+
+
+func _load_keybindings() -> void:
+	var config := ConfigFile.new()
+	config.load(KEYBINDINGS_PATH)
+	for action_id in _action_order:
+		var default_key := _parse_keycode(str(_actions[action_id].get("hotkey", "")))
+		_keybindings[action_id] = int(config.get_value("actions", action_id, default_key))
+
+
+func _parse_keycode(value: String) -> int:
+	var key := value.strip_edges()
+	if key.is_empty():
+		return 0
+	match key.to_lower():
+		"space", " ":
+			return KEY_SPACE
+		"tab":
+			return KEY_TAB
+		"escape":
+			return KEY_ESCAPE
+		_:
+			return key.to_upper().unicode_at(0)
+
+
+func _save_keybindings() -> void:
+	var config := ConfigFile.new()
+	for action_id in _keybindings:
+		config.set_value("actions", action_id, int(_keybindings[action_id]))
+	var error := config.save(KEYBINDINGS_PATH)
+	if error != OK:
+		push_warning("战斗按键设置保存失败：%s" % error)
+
 
 func _process(delta: float) -> void:
 	if not _combat_active or not _player_actor.is_alive():
@@ -71,6 +118,7 @@ func _process(delta: float) -> void:
 		queued_action_id = ""
 		_begin_action(action_id)
 
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not _combat_active:
 		return
@@ -83,19 +131,19 @@ func _unhandled_input(event: InputEvent) -> void:
 					_set_message("已设置焦点目标：" + _targeting.focus_target.display_name)
 				else:
 					_set_message("先选择一个目标，再设置焦点目标。")
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-				var hotkey := str(event.keycode - KEY_0)
-				for action_id in _actions:
-					if str(_actions[action_id].get("hotkey", "")) == hotkey:
-						use_action(str(action_id))
-						break
 			KEY_T:
 				var enabled := _auto_attack.toggle()
 				_set_message("自动攻击：" + ("开启" if enabled else "关闭"))
+			_:
+				for action_id in _action_order:
+					if int(_keybindings.get(action_id, 0)) == event.keycode:
+						use_action(action_id)
+						break
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var player := get_parent() as Node2D
 		if is_instance_valid(player):
 			_targeting.select_at(player.get_global_mouse_position())
+
 
 func use_action(action_id: String) -> void:
 	if not _combat_active or not _player_actor.is_alive():
@@ -135,6 +183,7 @@ func use_action(action_id: String) -> void:
 		_:
 			_set_message("不支持的技能类型：" + str(action.get("type", "")))
 
+
 func _begin_action(action_id: String) -> void:
 	if not _combat_active or not _player_actor.is_alive() or not _actions.has(action_id):
 		return
@@ -150,6 +199,7 @@ func _begin_action(action_id: String) -> void:
 	else:
 		_execute_action(action_id)
 
+
 func _validate_target(action: Dictionary, target: CombatActor) -> bool:
 	if not bool(action.get("requires_target", true)):
 		return true
@@ -161,8 +211,24 @@ func _validate_target(action: Dictionary, target: CombatActor) -> bool:
 		return false
 	return true
 
+
+func _get_action_costs(action: Dictionary) -> Dictionary:
+	var costs: Dictionary = action.get("resource_costs", {}).duplicate(true)
+	if costs.is_empty():
+		var amount := float(action.get("resource_cost", 0.0))
+		if amount > 0.0:
+			costs[str(action.get("resource_id", "primary"))] = amount
+	return costs
+
+
 func _can_pay_cost(action: Dictionary) -> bool:
-	return is_instance_valid(_player_actor) and _player_actor.is_alive() and _player_actor.current_resource >= float(action.get("resource_cost", 0.0))
+	if not is_instance_valid(_player_actor) or not _player_actor.is_alive():
+		return false
+	for resource_id in _get_action_costs(action):
+		if _player_actor.get_resource_value(str(resource_id)) < float(_get_action_costs(action)[resource_id]):
+			return false
+	return true
+
 
 func _start_cast(action_id: String, action: Dictionary, cast_time: float) -> void:
 	casting_action_id = action_id
@@ -173,6 +239,7 @@ func _start_cast(action_id: String, action: Dictionary, cast_time: float) -> voi
 	cast_remaining = cast_time
 	_apply_recast(action_id, action)
 	_set_message("开始施法：" + str(action.get("name", action_id)))
+
 
 func _update_cast(delta: float) -> void:
 	if not _actions.has(casting_action_id):
@@ -197,9 +264,11 @@ func _update_cast(delta: float) -> void:
 		_clear_cast()
 		_execute_action(action_id, target, false)
 
+
 func _cancel_cast(reason: String) -> void:
 	_clear_cast()
 	_set_message(reason)
+
 
 func _clear_cast() -> void:
 	casting_action_id = ""
@@ -207,16 +276,19 @@ func _clear_cast() -> void:
 	cast_remaining = 0.0
 	cast_duration = 0.0
 
+
 func _execute_action(action_id: String, target_override: CombatActor = null, apply_recast: bool = true) -> void:
 	if not _combat_active or not is_instance_valid(_player_actor) or not _player_actor.is_alive() or not _actions.has(action_id):
 		return
 	var action: Dictionary = _actions[action_id]
 	var target := get_current_target() if target_override == null else target_override
-	if not _validate_target(action, target):
+	if not _validate_target(action, target) or not _can_pay_cost(action):
 		return
-	if not _player_actor.spend_resource(float(action.get("resource_cost", 0.0))):
-		_set_message("职业资源不足，技能未执行。")
-		return
+	var costs := _get_action_costs(action)
+	for resource_id in costs:
+		if not _player_actor.spend_resource(float(costs[resource_id]), str(resource_id)):
+			_set_message("资源条件已变化，技能未执行。")
+			return
 	var damage := maxf(0.0, float(action.get("potency", 0.0)))
 	if is_instance_valid(target) and damage > 0.0:
 		target.take_damage(damage, _player_actor)
@@ -232,13 +304,17 @@ func _execute_action(action_id: String, target_override: CombatActor = null, app
 			var applied: Dictionary = effect.duplicate(true)
 			applied["source"] = _player_actor
 			effect_target.apply_status(applied)
-	var resource_gain := float(action.get("resource_gain", 0.0))
-	if resource_gain != 0.0:
-		_player_actor.set_resource(_player_actor.current_resource + resource_gain)
+	var gains: Dictionary = action.get("resource_gains", {}).duplicate(true)
+	if gains.is_empty() and float(action.get("resource_gain", 0.0)) != 0.0:
+		gains = {str(action.get("resource_id", "primary")): float(action.get("resource_gain", 0.0))}
+	for resource_id in gains:
+		var id := str(resource_id)
+		_player_actor.set_resource(_player_actor.get_resource_value(id) + float(gains[resource_id]), id)
 	if apply_recast:
 		_apply_recast(action_id, action)
 	animation_lock_remaining = maxf(0.0, float(action.get("animation_lock", 0.6)))
 	_set_message("%s：伤害 %d" % [str(action.get("name", action_id)), roundi(damage)])
+
 
 func _apply_recast(action_id: String, action: Dictionary) -> void:
 	if str(action.get("type", "")) == "gcd":
@@ -247,8 +323,10 @@ func _apply_recast(action_id: String, action: Dictionary) -> void:
 	else:
 		_cooldowns[action_id] = maxf(0.0, float(action.get("cooldown", 0.0)))
 
+
 func _on_player_damaged(_amount: float, _source: CombatActor) -> void:
 	_job.trigger("damage_taken")
+
 
 func _on_player_defeated(_actor: CombatActor) -> void:
 	_combat_active = false
@@ -260,9 +338,11 @@ func _on_player_defeated(_actor: CombatActor) -> void:
 	animation_lock_remaining = 0.0
 	_set_message("玩家已阵亡，战斗操作已停止。")
 
+
 func _on_target_changed(target: CombatActor) -> void:
 	_auto_attack.reset_cycle()
 	target_changed.emit(target)
+
 
 func _is_target_in_range(target: CombatActor, action: Dictionary) -> bool:
 	if not is_instance_valid(target) or not target.is_alive():
@@ -270,41 +350,103 @@ func _is_target_in_range(target: CombatActor, action: Dictionary) -> bool:
 	var player := get_parent() as Node2D
 	return is_instance_valid(player) and player.global_position.distance_to(target.get_world_position()) <= maxf(0.0, float(action.get("range", 0.0)))
 
+
 func get_current_target() -> CombatActor:
 	return _targeting.current_target
+
 
 func get_focus_target() -> CombatActor:
 	return _targeting.focus_target
 
+
 func get_hostile_targets() -> Array[CombatActor]:
 	return _targeting.get_hostile_targets()
+
+
+func select_target(target: CombatActor) -> void:
+	_targeting.set_target(target)
+
 
 func is_auto_attack_enabled() -> bool:
 	return _auto_attack.enabled
 
+
 func get_action_ids() -> Array[String]:
-	var result: Array[String] = []
-	for action_id in _actions:
-		result.append(str(action_id))
-	return result
+	return _action_order.duplicate()
+
 
 func get_action_data(action_id: String) -> Dictionary:
-	return _actions.get(action_id, {})
+	return (_actions.get(action_id, {}) as Dictionary).duplicate(true)
+
 
 func is_casting() -> bool:
 	return not casting_action_id.is_empty()
 
+
 func get_cast_action_name() -> String:
 	return str(_actions.get(casting_action_id, {}).get("name", casting_action_id))
+
 
 func get_action_cooldown(action_id: String) -> float:
 	return float(_cooldowns.get(action_id, 0.0))
 
+
 func get_action_name(action_id: String) -> String:
 	return str(_actions.get(action_id, {}).get("name", action_id))
 
+
 func get_action_hotkey(action_id: String) -> String:
-	return str(_actions.get(action_id, {}).get("hotkey", ""))
+	return OS.get_keycode_string(int(_keybindings.get(action_id, 0)))
+
+
+func get_action_keycode(action_id: String) -> int:
+	return int(_keybindings.get(action_id, 0))
+
+
+func rebind_action(action_id: String, keycode: int) -> bool:
+	if not _actions.has(action_id) or keycode <= 0 or RESERVED_KEYS.has(keycode):
+		return false
+	var previous_key := int(_keybindings.get(action_id, 0))
+	var conflicting_id := ""
+	for other_id in _action_order:
+		if other_id != action_id and int(_keybindings.get(other_id, 0)) == keycode:
+			conflicting_id = other_id
+			break
+	_keybindings[action_id] = keycode
+	if not conflicting_id.is_empty():
+		_keybindings[conflicting_id] = previous_key
+	_save_keybindings()
+	return true
+
+
+func restore_default_keybindings() -> void:
+	_keybindings.clear()
+	for action_id in _action_order:
+		_keybindings[action_id] = _parse_keycode(str(_actions[action_id].get("hotkey", "")))
+	_save_keybindings()
+
+
+func get_action_cooldown_duration(action_id: String) -> float:
+	var action: Dictionary = _actions.get(action_id, {})
+	return maxf(0.1, float(action.get("cooldown", action.get("recast", 1.0))))
+
+
+func get_action_costs(action_id: String) -> Dictionary:
+	return _get_action_costs(_actions.get(action_id, {}))
+
+
+func get_action_ready(action_id: String) -> bool:
+	if not _actions.has(action_id) or not _combat_active or not _player_actor.is_alive():
+		return false
+	var action: Dictionary = _actions[action_id]
+	if float(_cooldowns.get(action_id, 0.0)) > 0.0 or not _can_pay_cost(action):
+		return false
+	if str(action.get("type", "")) == "gcd" and gcd_remaining > QUEUE_WINDOW:
+		return false
+	if str(action.get("type", "")) == "ability" and animation_lock_remaining > 0.0:
+		return false
+	return not is_casting()
+
 
 func _set_message(message: String) -> void:
 	last_message = message

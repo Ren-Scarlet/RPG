@@ -1,166 +1,299 @@
 extends CanvasLayer
-## FF14 式战斗 HUD：只读取 CombatActor、CombatController 与 Boss 时间轴的权威状态。
+## 通用战斗 HUD：布局与信息结构参考原型，所有战斗状态均从权威系统读取。
 
 var controller: CombatController
 var player_actor: CombatActor
+var statistics: CombatStatisticsController
 var _bound_target: CombatActor
 var _boss_timeline: BossTimelineController
 var _refresh_accumulator := 0.0
+var _task_refresh_accumulator := 0.0
+var _settings_open := false
+var _waiting_action_id := ""
 
-var player_name: Label
-var player_hp: ProgressBar
-var player_hp_text: Label
-var resource_name_label: Label
-var resource_bar: ProgressBar
-var resource_text: Label
-var target_name: Label
-var target_hp: ProgressBar
-var target_hp_text: Label
-var focus_target_label: Label
-var auto_attack_label: Label
-var boss_cast_panel: PanelContainer
-var boss_cast_name: Label
-var boss_cast_bar: ProgressBar
-var boss_phase_label: Label
-var player_cast_panel: PanelContainer
-var player_cast_name: Label
-var player_cast_bar: ProgressBar
-var status_label: Label
-var party_label: Label
-var target_list_label: Label
-var enmity_label: Label
-var gcd_label: Label
-var gcd_bar: ProgressBar
-var action_slots: VBoxContainer
-var message_label: Label
+var _root: Control
+var _target_name: Label
+var _target_hp: ProgressBar
+var _target_hp_text: Label
+var _target_focus: Label
+var _task_title: Label
+var _task_meta: Label
+var _task_objectives: VBoxContainer
+var _task_timer: Label
+var _mechanic_panel: PanelContainer
+var _mechanic_name: Label
+var _mechanic_bar: ProgressBar
+var _enemy_list: VBoxContainer
+var _player_name: Label
+var _player_level: Label
+var _player_hp: ProgressBar
+var _player_hp_text: Label
+var _resource_panel: CombatHUDResourcePanel
+var _status_list: HFlowContainer
+var _action_list: HBoxContainer
+var _gcd_label: Label
+var _gcd_bar: ProgressBar
+var _player_cast_panel: PanelContainer
+var _player_cast_name: Label
+var _player_cast_bar: ProgressBar
+var _message_label: Label
+var _stats_dps: Label
+var _stats_totals: Label
+var _stats_log: VBoxContainer
+var _settings_overlay: ColorRect
+var _settings_list: VBoxContainer
+var _settings_hint: Label
+var _action_slots: Dictionary = {}
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_interface()
 
 
 func bind_controller(value: CombatController) -> void:
 	controller = value
+	if not is_instance_valid(controller):
+		return
 	player_actor = controller.get_parent().get_node_or_null("CombatActor") as CombatActor
+	statistics = controller.get_node_or_null("StatisticsController") as CombatStatisticsController
 	controller.target_changed.connect(_on_target_changed)
 	controller.focus_target_changed.connect(_on_focus_target_changed)
 	controller.message_changed.connect(_on_message_changed)
 	if is_instance_valid(player_actor):
 		player_actor.health_changed.connect(_on_player_health_changed)
-		player_actor.resource_changed.connect(_on_player_resource_changed)
-		player_actor.status_changed.connect(_refresh_status)
+		player_actor.status_changed.connect(_refresh_statuses)
 		player_actor.defeated.connect(_on_player_defeated)
-		player_name.text = player_actor.display_name
+		_player_name.text = player_actor.display_name
 		_on_player_health_changed(player_actor.current_hp, player_actor.max_hp)
-		_on_player_resource_changed(player_actor.current_resource, player_actor.max_resource, player_actor.resource_name)
+		_resource_panel.setup(player_actor)
+	_refresh_task()
 	_on_target_changed(controller.get_current_target())
 	_on_focus_target_changed(controller.get_focus_target())
 	_on_message_changed(controller.last_message)
 	_build_action_slots()
+	_refresh_statuses()
+	_refresh_statistics()
 
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(controller):
 		return
 	_refresh_accumulator += delta
+	_task_refresh_accumulator += delta
 	if _refresh_accumulator >= 0.15:
 		_refresh_accumulator = 0.0
-		_update_cooldowns()
-		auto_attack_label.text = "自动攻击：" + ("开启" if controller.is_auto_attack_enabled() else "关闭") + "（T切换）"
-		_refresh_status()
-		_refresh_party()
-		_refresh_target_list()
-		_refresh_enmity()
-	_update_boss_cast()
-	_update_player_cast()
+		_refresh_action_slots()
+		_refresh_enemy_list()
+		_refresh_statuses()
+		_update_boss_cast()
+		_update_player_cast()
+		_refresh_statistics()
+	if _task_refresh_accumulator >= 0.5:
+		_task_refresh_accumulator = 0.0
+		_refresh_task()
+
+
+func _input(event: InputEvent) -> void:
+	if _settings_open:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_ESCAPE:
+				if not _waiting_action_id.is_empty():
+					_waiting_action_id = ""
+					_settings_hint.text = "已取消按键录入。"
+				else:
+					_close_settings()
+			elif not _waiting_action_id.is_empty():
+				var action_id := _waiting_action_id
+				_waiting_action_id = ""
+				if controller.rebind_action(action_id, event.keycode):
+					_settings_hint.text = "按键已保存；如有冲突，原按键已互换。"
+				else:
+					_settings_hint.text = "此按键由移动、目标或系统操作占用，请换一个。"
+				_refresh_settings_list()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_open_settings()
+		get_viewport().set_input_as_handled()
 
 
 func _build_interface() -> void:
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(root)
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(_root)
 
-	var player_panel := _make_panel(root, Vector2(20, 125), Vector2(330, 132))
-	var player_layout := VBoxContainer.new()
-	player_panel.add_child(player_layout)
-	player_name = _make_label(player_layout, "冒险者", 18)
-	player_hp = _make_bar(player_layout, 300, 18)
-	player_hp_text = _make_label(player_layout, "生命值", 13)
-	resource_name_label = _make_label(player_layout, "职业资源", 13)
-	resource_bar = _make_bar(player_layout, 300, 14)
-	resource_text = _make_label(player_layout, "", 12)
-	auto_attack_label = _make_label(player_layout, "自动攻击：开启（T切换）", 11)
-
-	var target_panel := _make_panel(root, Vector2(430, 20), Vector2(420, 92))
+	var target_panel := _make_panel(_root, Vector2(18, 18), Vector2(310, 88))
 	var target_layout := VBoxContainer.new()
 	target_panel.add_child(target_layout)
-	target_name = _make_label(target_layout, "未选择目标", 18)
-	target_hp = _make_bar(target_layout, 390, 18)
-	target_hp_text = _make_label(target_layout, "Tab 切换 · 鼠标点击选取", 13)
-	focus_target_label = _make_label(target_layout, "焦点目标：无", 12)
+	_target_name = _make_label(target_layout, "未选择目标", 17)
+	_target_hp = _make_bar(target_layout, 280, 13)
+	_target_hp_text = _make_label(target_layout, "Tab 切换 · 点击敌人选择", 11)
+	_target_focus = _make_label(target_layout, "焦点目标：无", 11)
 
-	boss_cast_panel = _make_panel(root, Vector2(430, 122), Vector2(420, 76))
-	var cast_layout := VBoxContainer.new()
-	boss_cast_panel.add_child(cast_layout)
-	boss_cast_name = _make_label(cast_layout, "Boss 当前读条", 15)
-	boss_cast_bar = _make_bar(cast_layout, 390, 16)
-	boss_phase_label = _make_label(cast_layout, "", 12)
-	boss_cast_panel.visible = false
+	var task_panel := _make_panel(_root, Vector2(18, 116), Vector2(310, 148))
+	var task_layout := VBoxContainer.new()
+	task_panel.add_child(task_layout)
+	_task_title = _make_label(task_layout, "当前任务", 15)
+	_task_meta = _make_label(task_layout, "自由战斗", 11)
+	_task_timer = _make_label(task_layout, "不限时", 12)
+	_task_objectives = VBoxContainer.new()
+	_task_objectives.add_theme_constant_override("separation", 4)
+	task_layout.add_child(_task_objectives)
 
-	player_cast_panel = _make_panel(root, Vector2(430, 465), Vector2(420, 70))
-	var player_cast_layout := VBoxContainer.new()
-	player_cast_panel.add_child(player_cast_layout)
-	player_cast_name = _make_label(player_cast_layout, "玩家施法", 14)
-	player_cast_bar = _make_bar(player_cast_layout, 390, 14)
-	player_cast_panel.visible = false
+	_mechanic_panel = _make_panel(_root, Vector2(385, 18), Vector2(510, 58))
+	var mechanic_layout := VBoxContainer.new()
+	_mechanic_panel.add_child(mechanic_layout)
+	_mechanic_name = _make_label(mechanic_layout, "", 14)
+	_mechanic_bar = _make_bar(mechanic_layout, 480, 8)
+	_mechanic_panel.visible = false
 
-	var status_panel := _make_panel(root, Vector2(20, 275), Vector2(330, 92))
-	var status_layout := VBoxContainer.new()
-	status_panel.add_child(status_layout)
-	_make_label(status_layout, "状态效果", 15)
-	status_label = _make_label(status_layout, "无", 12)
+	var enemy_panel := PanelContainer.new()
+	enemy_panel.anchor_left = 1.0
+	enemy_panel.anchor_right = 1.0
+	enemy_panel.offset_left = -292
+	enemy_panel.offset_right = -18
+	enemy_panel.offset_top = 54
+	enemy_panel.offset_bottom = 270
+	enemy_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(enemy_panel)
+	var enemy_layout := VBoxContainer.new()
+	enemy_panel.add_child(enemy_layout)
+	_make_label(enemy_layout, "敌人（Tab / 点击切换）", 13)
+	_enemy_list = VBoxContainer.new()
+	_enemy_list.add_theme_constant_override("separation", 4)
+	enemy_layout.add_child(_enemy_list)
 
-	var party_panel := _make_panel(root, Vector2(20, 380), Vector2(330, 72))
-	var party_layout := VBoxContainer.new()
-	party_panel.add_child(party_layout)
-	_make_label(party_layout, "队伍", 15)
-	party_label = _make_label(party_layout, "单人测试：冒险者", 12)
+	var player_panel := _make_anchored_panel(_root, Vector2(18, -142), Vector2(315, 124), Control.PRESET_BOTTOM_LEFT)
+	var player_layout := HBoxContainer.new()
+	player_layout.add_theme_constant_override("separation", 10)
+	player_panel.add_child(player_layout)
+	var avatar := PanelContainer.new()
+	avatar.custom_minimum_size = Vector2(64, 72)
+	player_layout.add_child(avatar)
+	var avatar_label := _make_label(avatar, "●", 26)
+	avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var player_details := VBoxContainer.new()
+	player_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	player_layout.add_child(player_details)
+	var identity := HBoxContainer.new()
+	player_details.add_child(identity)
+	_player_name = _make_label(identity, "玩家", 14)
+	_player_level = _make_label(identity, "Lv 1", 11)
+	_player_hp = _make_bar(player_details, 205, 13)
+	_player_hp_text = _make_label(player_details, "HP", 11)
+	_resource_panel = CombatHUDResourcePanel.new()
+	player_details.add_child(_resource_panel)
 
-	var target_list_panel := _make_panel(root, Vector2(950, 20), Vector2(310, 150))
-	var target_list_layout := VBoxContainer.new()
-	target_list_panel.add_child(target_list_layout)
-	_make_label(target_list_layout, "敌对目标", 15)
-	target_list_label = _make_label(target_list_layout, "无", 12)
+	var status_panel := _make_anchored_panel(_root, Vector2(345, -142), Vector2(300, 64), Control.PRESET_BOTTOM_LEFT)
+	_status_list = HFlowContainer.new()
+	_status_list.add_theme_constant_override("h_separation", 5)
+	_status_list.add_theme_constant_override("v_separation", 4)
+	status_panel.add_child(_status_list)
 
-	var enmity_panel := _make_panel(root, Vector2(950, 185), Vector2(310, 130))
-	var enmity_layout := VBoxContainer.new()
-	enmity_panel.add_child(enmity_layout)
-	_make_label(enmity_layout, "仇恨列表", 15)
-	enmity_label = _make_label(enmity_layout, "尚无仇恨", 12)
-
-	var action_panel := _make_panel(root, Vector2(350, 555), Vector2(580, 145))
+	var action_panel := _make_anchored_panel(_root, Vector2(-325, -126), Vector2(650, 110), Control.PRESET_BOTTOM_RIGHT)
 	var action_layout := VBoxContainer.new()
 	action_panel.add_child(action_layout)
-	gcd_label = _make_label(action_layout, "公共冷却：就绪", 13)
-	gcd_bar = _make_bar(action_layout, 550, 12)
-	action_slots = VBoxContainer.new()
-	action_slots.add_theme_constant_override("separation", 2)
-	action_layout.add_child(action_slots)
+	_gcd_label = _make_label(action_layout, "GCD 就绪", 11)
+	_gcd_bar = _make_bar(action_layout, 610, 7)
+	_action_list = HBoxContainer.new()
+	_action_list.add_theme_constant_override("separation", 4)
+	action_layout.add_child(_action_list)
 
-	message_label = Label.new()
-	message_label.position = Vector2(390, 215)
-	message_label.size = Vector2(500, 42)
-	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message_label.add_theme_color_override("font_color", Color("#ffe0a0"))
-	root.add_child(message_label)
+	_player_cast_panel = _make_anchored_panel(_root, Vector2(-325, -178), Vector2(650, 42), Control.PRESET_BOTTOM_RIGHT)
+	var cast_layout := VBoxContainer.new()
+	_player_cast_panel.add_child(cast_layout)
+	_player_cast_name = _make_label(cast_layout, "施法", 11)
+	_player_cast_bar = _make_bar(cast_layout, 610, 7)
+	_player_cast_panel.visible = false
+
+	var stats_panel := PanelContainer.new()
+	stats_panel.anchor_left = 1.0
+	stats_panel.anchor_top = 1.0
+	stats_panel.anchor_right = 1.0
+	stats_panel.anchor_bottom = 1.0
+	stats_panel.offset_left = -292
+	stats_panel.offset_top = -166
+	stats_panel.offset_right = -18
+	stats_panel.offset_bottom = -12
+	_root.add_child(stats_panel)
+	var stats_layout := VBoxContainer.new()
+	stats_panel.add_child(stats_layout)
+	var stats_heading := HBoxContainer.new()
+	stats_layout.add_child(stats_heading)
+	_make_label(stats_heading, "战斗记录", 11)
+	_stats_dps = _make_label(stats_heading, "DPS 0.0", 12)
+	_stats_totals = _make_label(stats_layout, "总伤害 0 · 承受 0", 10)
+	_stats_log = VBoxContainer.new()
+	_stats_log.add_theme_constant_override("separation", 1)
+	stats_layout.add_child(_stats_log)
+
+	_message_label = Label.new()
+	_message_label.anchor_left = 0.25
+	_message_label.anchor_right = 0.75
+	_message_label.anchor_top = 0.18
+	_message_label.anchor_bottom = 0.18
+	_message_label.offset_top = 0
+	_message_label.offset_bottom = 30
+	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message_label.add_theme_color_override("font_color", Color("#ffe0a0"))
+	_root.add_child(_message_label)
+
+	_build_settings_overlay()
 
 
-func _make_panel(parent: Control, panel_position: Vector2, panel_size: Vector2) -> PanelContainer:
+func _build_settings_overlay() -> void:
+	_settings_overlay = ColorRect.new()
+	_settings_overlay.color = Color(0, 0, 0, 0.78)
+	_settings_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_settings_overlay.visible = false
+	_root.add_child(_settings_overlay)
 	var panel := PanelContainer.new()
-	panel.position = panel_position
-	panel.size = panel_size
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.position = Vector2(-250, -250)
+	panel.size = Vector2(500, 500)
+	_settings_overlay.add_child(panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 8)
+	panel.add_child(layout)
+	var title := _make_label(layout, "按键设置（选择技能，再按下新按键）", 17)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(scroll)
+	_settings_list = VBoxContainer.new()
+	_settings_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_settings_list)
+	_settings_hint = _make_label(layout, "已有按键会自动互换；WASD / 方向键与系统操作保留。", 11)
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_END
+	layout.add_child(footer)
+	var reset_button := Button.new()
+	reset_button.text = "恢复默认"
+	reset_button.pressed.connect(_on_restore_keybindings)
+	footer.add_child(reset_button)
+	var close_button := Button.new()
+	close_button.text = "关闭（Esc）"
+	close_button.pressed.connect(_close_settings)
+	footer.add_child(close_button)
+
+
+func _make_panel(parent: Control, position: Vector2, size: Vector2) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.position = position
+	panel.size = size
+	parent.add_child(panel)
+	return panel
+
+
+func _make_anchored_panel(parent: Control, offset: Vector2, size: Vector2, preset: Control.LayoutPreset) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(preset)
+	panel.position = offset
+	panel.size = size
 	parent.add_child(panel)
 	return panel
 
@@ -177,18 +310,60 @@ func _make_label(parent: Node, value: String, font_size: int) -> Label:
 func _make_bar(parent: Node, width: float, height: float) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size = Vector2(width, height)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.show_percentage = false
 	parent.add_child(bar)
 	return bar
 
 
 func _build_action_slots() -> void:
-	for child in action_slots.get_children():
+	for child in _action_list.get_children():
 		child.queue_free()
+	_action_slots.clear()
 	for action_id in controller.get_action_ids():
-		var label := _make_label(action_slots, "", 12)
-		label.name = "Action_" + action_id
-		label.text = "%s  %s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id)]
+		var slot := VBoxContainer.new()
+		slot.custom_minimum_size = Vector2(76, 64)
+		_action_list.add_child(slot)
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(76, 48)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(controller.use_action.bind(action_id))
+		slot.add_child(button)
+		var cooldown_bar := ProgressBar.new()
+		cooldown_bar.custom_minimum_size = Vector2(70, 6)
+		cooldown_bar.show_percentage = false
+		slot.add_child(cooldown_bar)
+		_action_slots[action_id] = {"button": button, "bar": cooldown_bar}
+
+
+func _refresh_action_slots() -> void:
+	if not is_instance_valid(controller):
+		return
+	_gcd_label.text = "GCD %.1f秒" % controller.gcd_remaining if controller.gcd_remaining > 0.0 else "GCD 就绪"
+	_gcd_bar.max_value = maxf(0.1, controller.gcd_duration)
+	_gcd_bar.value = controller.gcd_duration - controller.gcd_remaining
+	for action_id in controller.get_action_ids():
+		var slot: Dictionary = _action_slots.get(action_id, {})
+		if slot.is_empty():
+			continue
+		var data := controller.get_action_data(action_id)
+		var button := slot["button"] as Button
+		var cooldown_bar := slot["bar"] as ProgressBar
+		var cooldown := controller.get_action_cooldown(action_id)
+		var maximum := controller.get_action_cooldown_duration(action_id)
+		var costs := controller.get_action_costs(action_id)
+		var cost_text := ""
+		for resource_id in costs:
+			var resource := player_actor.get_resource_data(str(resource_id))
+			cost_text += " %s:%s" % [str(resource.get("name", resource_id)), _format_number(float(costs[resource_id]))]
+		var queue_text := " · 队列" if controller.queued_action_id == action_id else ""
+		var cooldown_text := " %.1fs" % cooldown if cooldown > 0.0 else ""
+		var combo_text := str(data.get("combo_hint", ""))
+		button.text = "%s\n%s%s%s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), cooldown_text, cost_text, queue_text]
+		button.tooltip_text = str(data.get("description", "")) + (("\n" + combo_text) if not combo_text.is_empty() else "")
+		button.disabled = not controller.get_action_ready(action_id) and cooldown <= 0.0 and controller.queued_action_id != action_id
+		cooldown_bar.max_value = maximum
+		cooldown_bar.value = maximum - cooldown if cooldown > 0.0 else 0.0
 
 
 func _on_target_changed(target: CombatActor) -> void:
@@ -199,58 +374,109 @@ func _on_target_changed(target: CombatActor) -> void:
 	_bind_boss_timeline()
 	if is_instance_valid(_bound_target) and _bound_target.is_alive():
 		_bound_target.health_changed.connect(_on_target_health_changed)
-		target_name.text = _bound_target.display_name
+		_target_name.text = _bound_target.display_name
 		_on_target_health_changed(_bound_target.current_hp, _bound_target.max_hp)
 	else:
-		target_name.text = "未选择目标"
-		target_hp.value = 0
-		target_hp_text.text = "Tab 切换 · 鼠标点击选取"
+		_target_name.text = "未选择目标"
+		_target_hp.value = 0
+		_target_hp_text.text = "Tab 切换 · 点击敌人选择"
+	_refresh_enemy_list()
 
 
 func _on_target_health_changed(current: float, maximum: float) -> void:
-	target_hp.max_value = maximum
-	target_hp.value = current
-	target_hp_text.text = "%d / %d" % [roundi(current), roundi(maximum)]
+	_target_hp.max_value = maximum
+	_target_hp.value = current
+	_target_hp_text.text = "HP %d / %d" % [roundi(current), roundi(maximum)]
 
 
 func _on_player_health_changed(current: float, maximum: float) -> void:
-	player_hp.max_value = maximum
-	player_hp.value = current
-	player_hp_text.text = "HP  %d / %d" % [roundi(current), roundi(maximum)]
-
-
-func _on_player_resource_changed(current: float, maximum: float, name: String) -> void:
-	resource_name_label.text = name
-	resource_bar.max_value = maxf(1.0, maximum)
-	resource_bar.value = current
-	resource_text.text = "%d / %d" % [roundi(current), roundi(maximum)]
+	_player_hp.max_value = maximum
+	_player_hp.value = current
+	_player_hp_text.text = "HP %d / %d" % [roundi(current), roundi(maximum)]
 
 
 func _on_focus_target_changed(target: CombatActor) -> void:
-	focus_target_label.text = "焦点目标：" + target.display_name if is_instance_valid(target) and target.is_alive() else "焦点目标：无"
+	_target_focus.text = "焦点目标：" + target.display_name if is_instance_valid(target) and target.is_alive() else "焦点目标：无"
 
 
 func _on_message_changed(message: String) -> void:
-	message_label.text = message
+	_message_label.text = message
 
 
 func _on_player_defeated(_actor: CombatActor) -> void:
-	player_name.text = "已阵亡 · " + player_actor.display_name
-	player_cast_panel.visible = false
+	_player_name.text = "已阵亡 · " + player_actor.display_name
+	_player_cast_panel.visible = false
 
 
-func _update_cooldowns() -> void:
-	gcd_label.text = "公共冷却：%.1f 秒" % controller.gcd_remaining if controller.gcd_remaining > 0.0 else "公共冷却：就绪"
-	gcd_bar.max_value = maxf(0.1, controller.gcd_duration)
-	gcd_bar.value = controller.gcd_duration - controller.gcd_remaining
-	for action_id in controller.get_action_ids():
-		var slot := action_slots.get_node_or_null("Action_" + action_id) as Label
-		if slot == null:
-			continue
-		var cooldown := controller.get_action_cooldown(action_id)
-		var queued := controller.queued_action_id == action_id
-		var suffix := " · 队列中" if queued else (" · %.1fs" % cooldown if cooldown > 0.0 else " · 就绪")
-		slot.text = "%s  %s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), suffix]
+func _refresh_enemy_list() -> void:
+	if not is_instance_valid(controller):
+		return
+	for child in _enemy_list.get_children():
+		child.queue_free()
+	var targets := controller.get_hostile_targets()
+	if targets.is_empty():
+		_make_label(_enemy_list, "当前没有存活敌人", 11)
+		return
+	for actor in targets:
+		var percent := roundi(actor.current_hp / maxf(1.0, actor.max_hp) * 100.0)
+		var marker := "▶ " if actor == _bound_target else ""
+		var button := Button.new()
+		button.text = "%s%s  %d%%" % [marker, actor.display_name, percent]
+		button.custom_minimum_size = Vector2(0, 32)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(controller.select_target.bind(actor))
+		_enemy_list.add_child(button)
+
+
+func _refresh_statuses() -> void:
+	if not is_instance_valid(player_actor):
+		return
+	for child in _status_list.get_children():
+		child.queue_free()
+	var statuses := player_actor.get_statuses()
+	if statuses.is_empty():
+		_make_label(_status_list, "无状态效果", 10)
+		return
+	for status in statuses:
+		var kind := str(status.get("kind", "buff"))
+		var color := Color("#ff806f") if kind in ["debuff", "dot"] else Color("#73bfff")
+		var label := Label.new()
+		var stacks := int(status.get("stacks", 1))
+		var stack_text := " ×%d" % stacks if stacks > 1 else ""
+		label.text = "%s%s %.0fs" % [str(status.get("name", "状态")), stack_text, float(status.get("remaining", 0.0))]
+		label.add_theme_color_override("font_color", color)
+		label.add_theme_font_size_override("font_size", 10)
+		_status_list.add_child(label)
+
+
+func _refresh_task() -> void:
+	var task: Dictionary = RunState.current_task
+	if task.is_empty():
+		_task_title.text = "自由战斗"
+		_task_meta.text = "未接取任务"
+		_task_timer.text = "不限时"
+		for child in _task_objectives.get_children():
+			child.queue_free()
+		_make_label(_task_objectives, "· 无任务目标", 11)
+		return
+	_task_title.text = "任务  " + str(task.get("title", "未命名任务"))
+	_task_meta.text = "☆%d · %s" % [int(task.get("rank", 1)), str(task.get("category", "委托"))]
+	_task_timer.text = RunState.get_task_time_text()
+	for child in _task_objectives.get_children():
+		child.queue_free()
+	var objectives: Array = task.get("objectives", [])
+	if objectives.is_empty() and not str(task.get("objective", "")).is_empty():
+		objectives.append({"text": str(task.get("objective", ""))})
+	if objectives.is_empty():
+		_make_label(_task_objectives, "· 暂无目标说明", 11)
+		return
+	for objective in objectives:
+		var objective_text := str(objective.get("text", objective.get("name", ""))) if objective is Dictionary else str(objective)
+		var completed := bool(objective.get("completed", false)) if objective is Dictionary else false
+		var marker := "✓ " if completed else "· "
+		var label := _make_label(_task_objectives, marker + objective_text, 11)
+		if completed:
+			label.add_theme_color_override("font_color", Color("#9fe3b0"))
 
 
 func _bind_boss_timeline() -> void:
@@ -263,61 +489,77 @@ func _bind_boss_timeline() -> void:
 
 
 func _update_boss_cast() -> void:
-	if not is_instance_valid(_boss_timeline):
-		boss_cast_panel.visible = false
+	if not is_instance_valid(_boss_timeline) or not _boss_timeline.is_casting:
+		_mechanic_panel.visible = false
 		return
-	boss_cast_panel.visible = true
-	if _boss_timeline.is_casting:
-		boss_cast_name.text = "%s  %.1f秒" % [_boss_timeline.cast_name, _boss_timeline.cast_remaining]
-		boss_cast_bar.max_value = maxf(0.1, _boss_timeline.cast_duration)
-		boss_cast_bar.value = _boss_timeline.cast_duration - _boss_timeline.cast_remaining
-	else:
-		boss_cast_name.text = "Boss 当前无读条"
-		boss_cast_bar.max_value = 1.0
-		boss_cast_bar.value = 0.0
-	boss_phase_label.text = _boss_timeline.current_phase_name
+	_mechanic_panel.visible = true
+	_mechanic_name.text = _boss_timeline.cast_name
+	_mechanic_bar.max_value = maxf(0.1, _boss_timeline.cast_duration)
+	_mechanic_bar.value = _boss_timeline.cast_duration - _boss_timeline.cast_remaining
 
 
 func _update_player_cast() -> void:
-	player_cast_panel.visible = controller.is_casting()
+	_player_cast_panel.visible = controller.is_casting()
 	if not controller.is_casting():
 		return
-	player_cast_name.text = "%s  %.1f秒" % [controller.get_cast_action_name(), controller.cast_remaining]
-	player_cast_bar.max_value = maxf(0.1, controller.cast_duration)
-	player_cast_bar.value = controller.cast_duration - controller.cast_remaining
+	_player_cast_name.text = "%s  %.1f秒" % [controller.get_cast_action_name(), controller.cast_remaining]
+	_player_cast_bar.max_value = maxf(0.1, controller.cast_duration)
+	_player_cast_bar.value = controller.cast_duration - controller.cast_remaining
 
 
-func _refresh_status() -> void:
-	if not is_instance_valid(player_actor):
+func _refresh_statistics() -> void:
+	if not is_instance_valid(statistics):
 		return
-	var lines := player_actor.get_status_summary()
-	if is_instance_valid(_bound_target):
-		for line in _bound_target.get_status_summary():
-			lines.append("目标：" + line)
-	status_label.text = "\n".join(lines) if not lines.is_empty() else "无"
+	_stats_dps.text = "DPS %.1f" % statistics.get_dps()
+	_stats_totals.text = "总伤害 %.0f · 承受 %.0f" % [statistics.total_damage, statistics.total_taken]
+	for child in _stats_log.get_children():
+		child.queue_free()
+	for entry in statistics.get_recent_log(6):
+		var line := _make_label(_stats_log, str(entry.get("text", "")), 9)
+		line.add_theme_color_override("font_color", Color.from_string(str(entry.get("color", "#aab2c0")), Color("#aab2c0")))
 
 
-func _refresh_party() -> void:
-	if is_instance_valid(player_actor):
-		party_label.text = "单人测试：%s  HP %d/%d" % [player_actor.display_name, roundi(player_actor.current_hp), roundi(player_actor.max_hp)]
-
-
-func _refresh_target_list() -> void:
-	var lines: Array[String] = []
-	for actor in controller.get_hostile_targets():
-		var marker := "▶ " if actor == _bound_target else "　"
-		var hp_percent := roundi(actor.current_hp / maxf(1.0, actor.max_hp) * 100.0)
-		lines.append("%s%s  %d%%" % [marker, actor.display_name, hp_percent])
-	target_list_label.text = "\n".join(lines) if not lines.is_empty() else "无敌对目标"
-
-
-func _refresh_enmity() -> void:
-	if not is_instance_valid(_bound_target):
-		enmity_label.text = "尚无仇恨"
+func _open_settings() -> void:
+	if not is_instance_valid(controller):
 		return
-	var lines: Array[String] = []
-	for entry in _bound_target.get_enmity_list():
-		var actor: CombatActor = entry["actor"]
-		var marker := "★ " if actor == player_actor else "　"
-		lines.append("%s%s  %.0f" % [marker, actor.display_name, float(entry["value"])])
-	enmity_label.text = "\n".join(lines) if not lines.is_empty() else "尚无仇恨"
+	_settings_open = true
+	_waiting_action_id = ""
+	_refresh_settings_list()
+	_settings_hint.text = "选择技能，再按下新按键；冲突时自动互换。"
+	_settings_overlay.visible = true
+	get_tree().paused = true
+
+
+func _close_settings() -> void:
+	_settings_open = false
+	_waiting_action_id = ""
+	_settings_overlay.visible = false
+	get_tree().paused = false
+
+
+func _refresh_settings_list() -> void:
+	for child in _settings_list.get_children():
+		child.queue_free()
+	for action_id in controller.get_action_ids():
+		var button := Button.new()
+		button.text = "%s    %s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id)]
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size = Vector2(0, 38)
+		button.pressed.connect(_select_action_for_rebind.bind(action_id))
+		_settings_list.add_child(button)
+
+
+func _select_action_for_rebind(action_id: String) -> void:
+	_waiting_action_id = action_id
+	_settings_hint.text = "请按下「%s」的新按键（Esc 取消）。" % controller.get_action_name(action_id)
+
+
+func _on_restore_keybindings() -> void:
+	controller.restore_default_keybindings()
+	_waiting_action_id = ""
+	_settings_hint.text = "已恢复默认按键。"
+	_refresh_settings_list()
+
+
+func _format_number(value: float) -> String:
+	return str(roundi(value)) if is_equal_approx(value, roundf(value)) else "%.1f" % value
