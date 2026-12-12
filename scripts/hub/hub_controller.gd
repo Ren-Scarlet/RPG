@@ -74,8 +74,8 @@ func _build_hub() -> void:
 		_on_departure_pressed
 	)
 	facility_grid.add_child(departure_panel)
-	departure_button = departure_panel.get_node("Layout/ActionButton")
-	departure_status = departure_panel.get_node("Layout/Status")
+	departure_button = departure_panel.get_node("Layout/ActionButton") as Button
+	departure_status = departure_panel.get_node("Layout/Status") as Label
 
 
 func _create_facility_panel(
