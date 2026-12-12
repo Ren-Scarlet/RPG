@@ -27,8 +27,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _spawn_player() -> void:
-	var player := PLAYER_SCENE.instantiate() as CharacterBody2D
-	player.position = Vector2(800, 800)
+	player = PLAYER_SCENE.instantiate() as CharacterBody2D
+	player.position = RunState.get_hub_player_position() if RunState.has_saved_hub_player_position else Vector2(800, 800)
 	add_child(player)
 
 
