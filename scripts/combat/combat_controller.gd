@@ -11,7 +11,7 @@ const KEYBINDINGS_PATH := "user://combat_keybindings.cfg"
 const JSON_DATA_LOADER = preload("res://scripts/core/json_data_loader.gd")
 const QUEUE_WINDOW := 0.5
 const CAST_MOVEMENT_TOLERANCE := 2.0
-const RESERVED_KEYS := [KEY_ESCAPE, KEY_TAB, KEY_F, KEY_T, KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
+const RESERVED_KEYS := [KEY_ESCAPE, KEY_F, KEY_T, KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
 
 var gcd_remaining := 0.0
 var gcd_duration := 2.5
@@ -26,6 +26,7 @@ var _actions: Dictionary = {}
 var _action_order: Array[String] = []
 var _cooldowns: Dictionary = {}
 var _keybindings: Dictionary = {}
+var _target_cycle_keycode := KEY_TAB
 var _cast_target: CombatActor
 var _cast_start_position := Vector2.ZERO
 var _player_actor: CombatActor
@@ -75,6 +76,7 @@ func _load_keybindings() -> void:
 	for action_id in _action_order:
 		var default_key := _parse_keycode(str(_actions[action_id].get("hotkey", "")))
 		_keybindings[action_id] = int(config.get_value("actions", action_id, default_key))
+	_target_cycle_keycode = int(config.get_value("system", "target_cycle", KEY_TAB))
 
 
 func _parse_keycode(value: String) -> int:
@@ -96,6 +98,7 @@ func _save_keybindings() -> void:
 	var config := ConfigFile.new()
 	for action_id in _keybindings:
 		config.set_value("actions", action_id, int(_keybindings[action_id]))
+	config.set_value("system", "target_cycle", _target_cycle_keycode)
 	var error := config.save(KEYBINDINGS_PATH)
 	if error != OK:
 		push_warning("战斗按键设置保存失败：%s" % error)
@@ -123,22 +126,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _combat_active:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_TAB:
-				_targeting.cycle_target()
-			KEY_F:
+		if event.keycode == _target_cycle_keycode:
+			_targeting.cycle_target()
+		else:
+			match event.keycode:
+				KEY_F:
 				if _targeting.set_focus_to_current():
 					_set_message("已设置焦点目标：" + _targeting.focus_target.display_name)
 				else:
 					_set_message("先选择一个目标，再设置焦点目标。")
-			KEY_T:
-				var enabled := _auto_attack.toggle()
-				_set_message("自动攻击：" + ("开启" if enabled else "关闭"))
-			_:
-				for action_id in _action_order:
-					if int(_keybindings.get(action_id, 0)) == event.keycode:
-						use_action(action_id)
-						break
+				KEY_T:
+					var enabled := _auto_attack.toggle()
+					_set_message("自动攻击：" + ("开启" if enabled else "关闭"))
+				_:
+					for action_id in _action_order:
+						if int(_keybindings.get(action_id, 0)) == event.keycode:
+							use_action(action_id)
+							break
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var player := get_parent() as Node2D
 		if is_instance_valid(player):
@@ -415,16 +419,36 @@ func rebind_action(action_id: String, keycode: int) -> bool:
 			conflicting_id = other_id
 			break
 	_keybindings[action_id] = keycode
+	if keycode == _target_cycle_keycode:
+		_target_cycle_keycode = previous_key
 	if not conflicting_id.is_empty():
 		_keybindings[conflicting_id] = previous_key
 	_save_keybindings()
 	return true
 
 
+func rebind_target_cycle(keycode: int) -> bool:
+	if keycode <= 0 or RESERVED_KEYS.has(keycode):
+		return false
+	var previous_key := _target_cycle_keycode
+	for action_id in _action_order:
+		if int(_keybindings.get(action_id, 0)) == keycode:
+			_keybindings[action_id] = previous_key
+			break
+	_target_cycle_keycode = keycode
+	_save_keybindings()
+	return true
+
+
+func get_target_cycle_hotkey() -> String:
+	return OS.get_keycode_string(_target_cycle_keycode)
+
+
 func restore_default_keybindings() -> void:
 	_keybindings.clear()
 	for action_id in _action_order:
 		_keybindings[action_id] = _parse_keycode(str(_actions[action_id].get("hotkey", "")))
+	_target_cycle_keycode = KEY_TAB
 	_save_keybindings()
 
 

@@ -108,7 +108,8 @@ func _input(event: InputEvent) -> void:
 			elif not _waiting_action_id.is_empty():
 				var action_id := _waiting_action_id
 				_waiting_action_id = ""
-				if controller.rebind_action(action_id, event.keycode):
+				var rebound := controller.rebind_target_cycle(event.keycode) if action_id == "__target_cycle" else controller.rebind_action(action_id, event.keycode)
+				if rebound:
 					_settings_hint.text = "按键已保存；如有冲突，原按键已互换。"
 				else:
 					_settings_hint.text = "此按键由移动、目标或系统操作占用，请换一个。"
@@ -568,11 +569,18 @@ func _refresh_settings_list() -> void:
 		button.custom_minimum_size = Vector2(0, 38)
 		button.pressed.connect(_select_action_for_rebind.bind(action_id))
 		_settings_list.add_child(button)
+	var target_button := Button.new()
+	target_button.text = "%s    切换目标" % controller.get_target_cycle_hotkey()
+	target_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	target_button.custom_minimum_size = Vector2(0, 38)
+	target_button.pressed.connect(_select_action_for_rebind.bind("__target_cycle"))
+	_settings_list.add_child(target_button)
 
 
 func _select_action_for_rebind(action_id: String) -> void:
 	_waiting_action_id = action_id
-	_settings_hint.text = "请按下「%s」的新按键（Esc 取消）。" % controller.get_action_name(action_id)
+	var binding_name := "切换目标" if action_id == "__target_cycle" else controller.get_action_name(action_id)
+	_settings_hint.text = "请按下「%s」的新按键（Esc 取消）。" % binding_name
 
 
 func _on_restore_keybindings() -> void:
