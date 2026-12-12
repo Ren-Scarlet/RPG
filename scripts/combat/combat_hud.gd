@@ -182,7 +182,7 @@ func _build_interface() -> void:
 	_avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var player_details := VBoxContainer.new()
 	player_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	player_details.custom_minimum_size.x = 190
+	player_details.custom_minimum_size.x = 215
 	player_layout.add_child(player_details)
 	var identity := HBoxContainer.new()
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -202,11 +202,11 @@ func _build_interface() -> void:
 	_status_list.add_theme_constant_override("v_separation", 4)
 	status_panel.add_child(_status_list)
 
-	var action_panel := _make_anchored_panel(_root, Vector2(340, -12), Vector2(620, 128), Control.PRESET_BOTTOM_LEFT)
+	var action_panel := _make_anchored_panel(_root, Vector2(340, -12), Vector2(620, 140), Control.PRESET_BOTTOM_LEFT)
 	var action_layout := VBoxContainer.new()
 	action_panel.add_child(action_layout)
 	_gcd_label = _make_label(action_layout, "GCD 就绪", 11)
-	_gcd_bar = _make_bar(action_layout, 610, 7)
+	_gcd_bar = _make_bar(action_layout, 580, 7)
 	_action_list = HBoxContainer.new()
 	_action_list.add_theme_constant_override("separation", 4)
 	action_layout.add_child(_action_list)
@@ -215,7 +215,7 @@ func _build_interface() -> void:
 	var cast_layout := VBoxContainer.new()
 	_player_cast_panel.add_child(cast_layout)
 	_player_cast_name = _make_label(cast_layout, "施法", 11)
-	_player_cast_bar = _make_bar(cast_layout, 610, 7)
+	_player_cast_bar = _make_bar(cast_layout, 580, 7)
 	_player_cast_panel.visible = false
 
 	var stats_panel := PanelContainer.new()
@@ -331,7 +331,7 @@ func _build_action_slots() -> void:
 	_action_slots.clear()
 	for action_id in controller.get_action_ids():
 		var slot := VBoxContainer.new()
-		slot.custom_minimum_size = Vector2(76, 84)
+		slot.custom_minimum_size = Vector2(76, 92)
 		slot.add_theme_constant_override("separation", 2)
 		_action_list.add_child(slot)
 		var button := Button.new()
@@ -342,7 +342,7 @@ func _build_action_slots() -> void:
 		button.pressed.connect(controller.use_action.bind(action_id))
 		slot.add_child(button)
 		var action_name := _make_label(slot, controller.get_action_name(action_id), 9)
-		action_name.custom_minimum_size = Vector2(76, 18)
+		action_name.custom_minimum_size = Vector2(76, 26)
 		action_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		action_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var shade := ColorRect.new()
