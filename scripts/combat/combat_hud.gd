@@ -46,6 +46,8 @@ var _settings_overlay: ColorRect
 var _settings_list: VBoxContainer
 var _settings_hint: Label
 var _action_slots: Dictionary = {}
+var _enemy_rows: Dictionary = {}
+var _status_rows: Dictionary = {}
 
 
 func _ready() -> void:
@@ -62,6 +64,11 @@ func bind_controller(value: CombatController) -> void:
 	controller.target_changed.connect(_on_target_changed)
 	controller.focus_target_changed.connect(_on_focus_target_changed)
 	controller.message_changed.connect(_on_message_changed)
+	var targeting := controller.get_node_or_null("TargetController") as CombatTargetController
+	if is_instance_valid(targeting):
+		targeting.targets_changed.connect(_refresh_enemy_list)
+	if is_instance_valid(statistics):
+		statistics.statistics_changed.connect(_refresh_statistics)
 	if is_instance_valid(player_actor):
 		player_actor.health_changed.connect(_on_player_health_changed)
 		player_actor.status_changed.connect(_refresh_statuses)
@@ -88,12 +95,12 @@ func _process(delta: float) -> void:
 	if _refresh_accumulator >= 0.15:
 		_refresh_accumulator = 0.0
 		_refresh_action_slots()
-		_refresh_enemy_list()
-		_refresh_statuses()
-		_refresh_statistics()
+		_update_enemy_health_labels()
+		_update_status_timers()
+		_refresh_statistics_dps()
 	if _task_refresh_accumulator >= 0.5:
 		_task_refresh_accumulator = 0.0
-		_refresh_task()
+		_refresh_task_timer()
 
 
 func _input(event: InputEvent) -> void:
@@ -338,9 +345,23 @@ func _build_action_slots() -> void:
 		button.custom_minimum_size = Vector2(64, 64)
 		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		button.add_theme_font_size_override("font_size", 20)
+		button.flat = true
+		button.text = ""
 		button.pressed.connect(controller.use_action.bind(action_id))
 		slot.add_child(button)
+		var icon_view := TextureRect.new()
+		icon_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(icon_view)
+		var icon_fallback := Label.new()
+		icon_fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon_fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		icon_fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		icon_fallback.add_theme_font_size_override("font_size", 30)
+		icon_fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(icon_fallback)
 		var action_name := _make_label(slot, controller.get_action_name(action_id), 9)
 		action_name.custom_minimum_size = Vector2(76, 26)
 		action_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -360,9 +381,23 @@ func _build_action_slots() -> void:
 		cooldown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cooldown_label.visible = false
 		button.add_child(cooldown_label)
+		var hotkey_label := Label.new()
+		hotkey_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hotkey_label.offset_left = 4
+		hotkey_label.offset_top = 2
+		hotkey_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		hotkey_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		hotkey_label.add_theme_font_size_override("font_size", 10)
+		hotkey_label.add_theme_color_override("font_color", Color.WHITE)
+		hotkey_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(hotkey_label)
 		_action_slots[action_id] = {
 			"button": button,
 			"name": action_name,
+			"icon": icon_view,
+			"fallback": icon_fallback,
+			"hotkey": hotkey_label,
+			"icon_path": "",
 			"shade": shade,
 			"cooldown_label": cooldown_label
 		}
@@ -377,6 +412,20 @@ func _refresh_action_slots() -> void:
 			continue
 		var data := controller.get_action_data(action_id)
 		var button := slot["button"] as Button
+		var icon_path := str(data.get("icon", ""))
+		if icon_path != str(slot.get("icon_path", "")):
+			var icon_view := slot["icon"] as TextureRect
+			var icon_fallback := slot["fallback"] as Label
+			var texture: Texture2D
+			if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+				texture = load(icon_path) as Texture2D
+			icon_view.texture = texture
+			icon_view.visible = is_instance_valid(texture)
+			icon_fallback.visible = not is_instance_valid(texture)
+			icon_fallback.text = str(data.get("icon_fallback", "✦"))
+			slot["icon_path"] = icon_path
+		var hotkey_label := slot["hotkey"] as Label
+		hotkey_label.text = controller.get_action_hotkey(action_id)
 		var costs := controller.get_action_costs(action_id)
 		var cost_text := ""
 		for resource_id in costs:
@@ -384,7 +433,6 @@ func _refresh_action_slots() -> void:
 			cost_text += " %s:%s" % [str(resource.get("name", resource_id)), _format_number(float(costs[resource_id]))]
 		var queue_text := " · 队列" if controller.queued_action_id == action_id else ""
 		var combo_text := str(data.get("combo_hint", ""))
-		button.text = controller.get_action_hotkey(action_id)
 		var action_name := slot["name"] as Label
 		action_name.text = controller.get_action_name(action_id) + cost_text + queue_text
 		button.tooltip_text = str(data.get("description", "")) + (("\n" + combo_text) if not combo_text.is_empty() else "")
@@ -482,42 +530,97 @@ func _on_player_defeated(_actor: CombatActor) -> void:
 func _refresh_enemy_list() -> void:
 	if not is_instance_valid(controller):
 		return
-	for child in _enemy_list.get_children():
-		child.queue_free()
 	var targets := controller.get_hostile_targets()
-	if targets.is_empty():
-		_make_label(_enemy_list, "当前没有存活敌人", 11)
-		return
+	var active_ids: Dictionary = {}
 	for actor in targets:
+		var actor_id := actor.get_instance_id()
+		active_ids[actor_id] = true
+		var row: Dictionary = _enemy_rows.get(actor_id, {})
+		if row.is_empty():
+			var button := Button.new()
+			button.custom_minimum_size = Vector2(0, 32)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.pressed.connect(controller.select_target.bind(actor))
+			_enemy_list.add_child(button)
+			row = {"button": button, "actor": actor}
+			_enemy_rows[actor_id] = row
+		var button := row["button"] as Button
 		var percent := roundi(actor.current_hp / maxf(1.0, actor.max_hp) * 100.0)
 		var marker := "▶ " if actor == _bound_target else ""
-		var button := Button.new()
 		button.text = "%s%s  %d%%" % [marker, actor.display_name, percent]
-		button.custom_minimum_size = Vector2(0, 32)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(controller.select_target.bind(actor))
-		_enemy_list.add_child(button)
+	for actor_id in _enemy_rows.keys():
+		if not active_ids.has(actor_id):
+			var row: Dictionary = _enemy_rows[actor_id]
+			var button := row.get("button") as Button
+			if is_instance_valid(button):
+				button.queue_free()
+			_enemy_rows.erase(actor_id)
+	if targets.is_empty() and _enemy_rows.is_empty():
+		if _enemy_list.get_child_count() == 0:
+			_make_label(_enemy_list, "当前没有存活敌人", 11)
+	else:
+		for child in _enemy_list.get_children():
+			if child is Label and child.text == "当前没有存活敌人":
+				child.queue_free()
+
+
+func _update_enemy_health_labels() -> void:
+	for actor_id in _enemy_rows:
+		var row: Dictionary = _enemy_rows[actor_id]
+		var actor := row.get("actor") as CombatActor
+		var button := row.get("button") as Button
+		if not is_instance_valid(actor) or not is_instance_valid(button):
+			continue
+		var percent := roundi(actor.current_hp / maxf(1.0, actor.max_hp) * 100.0)
+		var marker := "▶ " if actor == _bound_target else ""
+		button.text = "%s%s  %d%%" % [marker, actor.display_name, percent]
 
 
 func _refresh_statuses() -> void:
 	if not is_instance_valid(player_actor):
 		return
-	for child in _status_list.get_children():
-		child.queue_free()
 	var statuses := player_actor.get_statuses()
-	if statuses.is_empty():
-		_make_label(_status_list, "无状态效果", 10)
-		return
+	var active_ids: Dictionary = {}
 	for status in statuses:
-		var kind := str(status.get("kind", "buff"))
-		var color := Color("#ff806f") if kind in ["debuff", "dot"] else Color("#73bfff")
-		var label := Label.new()
+		var status_id := str(status.get("id", status.get("name", "status")))
+		active_ids[status_id] = true
+		if not _status_rows.has(status_id):
+			var label := Label.new()
+			label.add_theme_font_size_override("font_size", 10)
+			var kind := str(status.get("kind", "buff"))
+			var color := Color("#ff806f") if kind in ["debuff", "dot"] else Color("#73bfff")
+			label.add_theme_color_override("font_color", color)
+			_status_list.add_child(label)
+			_status_rows[status_id] = label
+	for status_id in _status_rows.keys():
+		if not active_ids.has(status_id):
+			var label := _status_rows[status_id] as Label
+			if is_instance_valid(label):
+				label.queue_free()
+			_status_rows.erase(status_id)
+	if statuses.is_empty():
+		if not _status_rows.has("__empty"):
+			_status_rows["__empty"] = _make_label(_status_list, "无状态效果", 10)
+	else:
+		if _status_rows.has("__empty"):
+			var empty_label := _status_rows["__empty"] as Label
+			if is_instance_valid(empty_label):
+				empty_label.queue_free()
+			_status_rows.erase("__empty")
+	_update_status_timers()
+
+
+func _update_status_timers() -> void:
+	if not is_instance_valid(player_actor):
+		return
+	for status in player_actor.get_statuses():
+		var status_id := str(status.get("id", status.get("name", "status")))
+		var label := _status_rows.get(status_id) as Label
+		if not is_instance_valid(label):
+			continue
 		var stacks := int(status.get("stacks", 1))
 		var stack_text := " ×%d" % stacks if stacks > 1 else ""
 		label.text = "%s%s %.0fs" % [str(status.get("name", "状态")), stack_text, float(status.get("remaining", 0.0))]
-		label.add_theme_color_override("font_color", color)
-		label.add_theme_font_size_override("font_size", 10)
-		_status_list.add_child(label)
 
 
 func _refresh_task() -> void:
@@ -548,6 +651,10 @@ func _refresh_task() -> void:
 		var label := _make_label(_task_objectives, marker + objective_text, 11)
 		if completed:
 			label.add_theme_color_override("font_color", Color("#9fe3b0"))
+
+
+func _refresh_task_timer() -> void:
+	_task_timer.text = RunState.get_task_time_text() if not RunState.current_task.is_empty() else "不限时"
 
 
 func _bind_boss_timeline() -> void:
@@ -581,13 +688,18 @@ func _update_player_cast() -> void:
 func _refresh_statistics() -> void:
 	if not is_instance_valid(statistics):
 		return
-	_stats_dps.text = "DPS %.1f" % statistics.get_dps()
 	_stats_totals.text = "总伤害 %.0f · 承受 %.0f" % [statistics.total_damage, statistics.total_taken]
 	for child in _stats_log.get_children():
 		child.queue_free()
 	for entry in statistics.get_recent_log(6):
 		var line := _make_label(_stats_log, str(entry.get("text", "")), 9)
 		line.add_theme_color_override("font_color", Color.from_string(str(entry.get("color", "#aab2c0")), Color("#aab2c0")))
+	_refresh_statistics_dps()
+
+
+func _refresh_statistics_dps() -> void:
+	if is_instance_valid(statistics) and is_instance_valid(_stats_dps):
+		_stats_dps.text = "DPS %.1f" % statistics.get_dps()
 
 
 func _open_settings() -> void:
