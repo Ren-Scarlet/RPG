@@ -15,6 +15,7 @@ var gcd_label: Label
 var gcd_bar: ProgressBar
 var weaponskill_label: Label
 var ability_label: Label
+var cast_action_label: Label
 var message_label: Label
 
 
@@ -93,9 +94,9 @@ func _build_interface() -> void:
 
 	var action_panel := PanelContainer.new()
 	action_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	action_panel.offset_left = -250
+	action_panel.offset_left = -330
 	action_panel.offset_top = -116
-	action_panel.offset_right = 250
+	action_panel.offset_right = 330
 	action_panel.offset_bottom = -20
 	root.add_child(action_panel)
 
@@ -107,7 +108,7 @@ func _build_interface() -> void:
 	action_layout.add_child(gcd_label)
 
 	gcd_bar = ProgressBar.new()
-	gcd_bar.custom_minimum_size = Vector2(470, 12)
+	gcd_bar.custom_minimum_size = Vector2(620, 12)
 	gcd_bar.max_value = 2.5
 	gcd_bar.show_percentage = false
 	action_layout.add_child(gcd_bar)
@@ -117,14 +118,19 @@ func _build_interface() -> void:
 	action_layout.add_child(slots)
 
 	weaponskill_label = Label.new()
-	weaponskill_label.custom_minimum_size = Vector2(210, 30)
+	weaponskill_label.custom_minimum_size = Vector2(190, 30)
 	weaponskill_label.text = "1 训练战技"
 	slots.add_child(weaponskill_label)
 
 	ability_label = Label.new()
-	ability_label.custom_minimum_size = Vector2(210, 30)
+	ability_label.custom_minimum_size = Vector2(190, 30)
 	ability_label.text = "2 训练能力技"
 	slots.add_child(ability_label)
+
+	cast_action_label = Label.new()
+	cast_action_label.custom_minimum_size = Vector2(190, 30)
+	cast_action_label.text = "3 训练咏唱（2秒读条）"
+	slots.add_child(cast_action_label)
 
 	var message_label_node := Label.new()
 	message_label_node.position = Vector2(20, 122)
