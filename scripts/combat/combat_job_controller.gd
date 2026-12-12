@@ -14,19 +14,11 @@ func setup(actor: CombatActor, job_id: String) -> void:
 	_actor = actor
 	_passives.clear()
 	_auto_attack.clear()
-	var jobs_by_id: Dictionary = {}
-	for entry in JSON_DATA_LOADER.load_array(JOB_DATA_PATH, "职业"):
-		if not entry is Dictionary:
-			continue
-		var id := str(entry.get("id", "")).strip_edges()
-		if id.is_empty():
-			push_warning("忽略缺少 ID 的职业配置。")
-			continue
-		if jobs_by_id.has(id):
-			push_warning("职业 ID 重复，忽略后续配置：%s" % id)
-			continue
-		jobs_by_id[id] = entry
-	var selected: Dictionary = jobs_by_id.get(job_id, {})
+	var selected: Dictionary = {}
+	for entry in JSON_DATA_LOADER.load_unique_array(JOB_DATA_PATH, "职业"):
+		if str(entry.get("id", "")) == job_id:
+			selected = entry
+			break
 	if selected.is_empty():
 		push_warning("找不到职业配置：%s，保留角色默认资源。" % job_id)
 		return
