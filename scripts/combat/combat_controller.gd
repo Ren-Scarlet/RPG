@@ -131,10 +131,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			match event.keycode:
 				KEY_F:
-				if _targeting.set_focus_to_current():
-					_set_message("已设置焦点目标：" + _targeting.focus_target.display_name)
-				else:
-					_set_message("先选择一个目标，再设置焦点目标。")
+					if _targeting.set_focus_to_current():
+						_set_message("已设置焦点目标：" + _targeting.focus_target.display_name)
+					else:
+						_set_message("先选择一个目标，再设置焦点目标。")
 				KEY_T:
 					var enabled := _auto_attack.toggle()
 					_set_message("自动攻击：" + ("开启" if enabled else "关闭"))
