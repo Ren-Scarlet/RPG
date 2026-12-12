@@ -4,6 +4,7 @@ class_name CombatHUDResourcePanel
 
 var _actor: CombatActor
 var _resource_ids: Array[String] = []
+var _layout_signature := ""
 var _rows: Dictionary = {}
 
 
@@ -18,8 +19,12 @@ func refresh() -> void:
 	if not is_instance_valid(_actor):
 		return
 	var ids := _actor.get_resource_ids()
-	if ids != _resource_ids:
+	var signature := ""
+	for definition in _actor.get_resources():
+		signature += "%s|%s|%s|%s|" % [str(definition.get("id", "")), str(definition.get("name", "")), str(definition.get("icon", "")), str(definition.get("display", {}))]
+	if ids != _resource_ids or signature != _layout_signature:
 		_rebuild(ids)
+		_layout_signature = signature
 	for resource_id in _resource_ids:
 		var data := _actor.get_resource_data(resource_id)
 		var row: Dictionary = _rows.get(resource_id, {})
@@ -59,7 +64,7 @@ func _rebuild(ids: Array[String]) -> void:
 		var title := Label.new()
 		var icon_text := str(data.get("icon", ""))
 		title.text = (icon_text + " " if not icon_text.is_empty() else "") + str(data.get("name", resource_id))
-		title.custom_minimum_size.x = 78
+		title.custom_minimum_size.x = 68
 		row.add_child(title)
 		var controls: Dictionary = {"title": title}
 		match kind:
@@ -71,7 +76,7 @@ func _rebuild(ids: Array[String]) -> void:
 				var count := clampi(int(display.get("count", data.get("maximum", 0))), 1, 20)
 				for _index in range(count):
 					var pip := ColorRect.new()
-					pip.custom_minimum_size = Vector2(13, 13)
+					pip.custom_minimum_size = Vector2(10, 10)
 					pip.color = Color("#303844")
 					pip_row.add_child(pip)
 					pip_list.append(pip)
@@ -82,7 +87,7 @@ func _rebuild(ids: Array[String]) -> void:
 				controls["value"] = counter
 			_:
 				var bar := ProgressBar.new()
-				bar.custom_minimum_size = Vector2(150, 15)
+				bar.custom_minimum_size = Vector2(82, 15)
 				bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				bar.show_percentage = false
 				var fill := StyleBoxFlat.new()
@@ -92,7 +97,7 @@ func _rebuild(ids: Array[String]) -> void:
 				controls["bar"] = bar
 				if bool(display.get("show_value", true)):
 					var value := Label.new()
-					value.custom_minimum_size.x = 64
+					value.custom_minimum_size.x = 52
 					row.add_child(value)
 					controls["value"] = value
 		_rows[resource_id] = controls

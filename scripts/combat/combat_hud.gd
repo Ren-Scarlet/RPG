@@ -167,7 +167,7 @@ func _build_interface() -> void:
 	_enemy_list.add_theme_constant_override("separation", 4)
 	enemy_layout.add_child(_enemy_list)
 
-	var player_panel := _make_anchored_panel(_root, Vector2(18, -142), Vector2(315, 124), Control.PRESET_BOTTOM_LEFT)
+	var player_panel := _make_anchored_panel(_root, Vector2(18, -194), Vector2(315, 180), Control.PRESET_BOTTOM_LEFT)
 	var player_layout := HBoxContainer.new()
 	player_layout.add_theme_constant_override("separation", 10)
 	player_panel.add_child(player_layout)
@@ -405,8 +405,9 @@ func _refresh_player_identity() -> void:
 			portrait.texture = portrait_texture
 			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			_avatar_panel.remove_child(_avatar_label)
+			_avatar_label.queue_free()
 			_avatar_panel.add_child(portrait)
-			_avatar_label.visible = false
 
 
 func _on_player_health_changed(current: float, maximum: float) -> void:
