@@ -22,8 +22,9 @@ func _ready() -> void:
 
 
 func _load_characters() -> void:
-	for entry in JSON_DATA_LOADER.load_array(CHARACTER_DATA_PATH, "角色"):
-		if entry is Dictionary and entry.has("id") and entry.has("name"):
+	characters.clear()
+	for entry in JSON_DATA_LOADER.load_unique_array(CHARACTER_DATA_PATH, "角色"):
+		if entry.has("name"):
 			characters.append(entry)
 
 
