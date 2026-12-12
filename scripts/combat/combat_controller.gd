@@ -1,6 +1,6 @@
 extends Node
 class_name CombatController
-## 玩家战斗控制器：目标选择、GCD、技能队列、能力技冷却与动作锁。
+## 玩家战斗控制器：统一负责目标选择、技能执行、GCD、队列、冷却、动作锁与读条。
 
 signal target_changed(target: CombatActor)
 signal focus_target_changed(target: CombatActor)
@@ -9,6 +9,7 @@ signal message_changed(message: String)
 const ACTION_DATA_PATH := "res://data/combat/actions.json"
 const JSON_DATA_LOADER = preload("res://scripts/core/json_data_loader.gd")
 const QUEUE_WINDOW := 0.5
+const CAST_MOVEMENT_TOLERANCE := 2.0
 
 var current_target: CombatActor
 var focus_target: CombatActor
@@ -17,8 +18,14 @@ var animation_lock_remaining: float = 0.0
 var queued_action_id: String = ""
 var last_message: String = ""
 
+var casting_action_id: String = ""
+var cast_remaining: float = 0.0
+var cast_duration: float = 0.0
+
 var _actions: Dictionary = {}
 var _cooldowns: Dictionary = {}
+var _cast_target: CombatActor
+var _cast_start_position: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -32,6 +39,9 @@ func _process(delta: float) -> void:
 	for action_id in _cooldowns.keys():
 		_cooldowns[action_id] = maxf(0.0, float(_cooldowns[action_id]) - delta)
 
+	if is_casting():
+		_update_cast(delta)
+
 	if is_instance_valid(current_target) and not current_target.is_alive():
 		_set_target(null)
 
@@ -39,10 +49,10 @@ func _process(delta: float) -> void:
 		focus_target = null
 		focus_target_changed.emit(null)
 
-	if not queued_action_id.is_empty() and gcd_remaining <= 0.0 and animation_lock_remaining <= 0.0:
+	if not is_casting() and not queued_action_id.is_empty() and gcd_remaining <= 0.0 and animation_lock_remaining <= 0.0:
 		var action_id := queued_action_id
 		queued_action_id = ""
-		_execute_action(action_id)
+		_begin_action(action_id)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -56,12 +66,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				use_action("basic_weaponskill")
 			KEY_2:
 				use_action("test_ability")
+			KEY_3:
+				use_action("training_spell")
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var player := get_parent() as Node2D
 		if player != null:
 			_select_target_at(player.get_global_mouse_position())
-
 
 
 func _load_actions() -> void:
@@ -133,6 +144,10 @@ func _set_focus_target() -> void:
 
 
 func use_action(action_id: String) -> void:
+	if is_casting():
+		_set_message("正在施法，当前无法使用其他技能。")
+		return
+
 	if not _actions.has(action_id):
 		_set_message("技能数据不存在：" + action_id)
 		return
@@ -147,7 +162,7 @@ func use_action(action_id: String) -> void:
 		if animation_lock_remaining > 0.0:
 			_set_message("动作锁定中。")
 			return
-		_execute_action(action_id)
+		_begin_action(action_id)
 		return
 
 	if action_type == "gcd":
@@ -161,42 +176,136 @@ func use_action(action_id: String) -> void:
 			queued_action_id = action_id
 			_set_message("已加入技能队列。")
 			return
-		_execute_action(action_id)
+		_begin_action(action_id)
 		return
 
 	_set_message("不支持的技能类型：" + action_type)
 
 
-func _execute_action(action_id: String) -> void:
+func _begin_action(action_id: String) -> void:
 	if not _actions.has(action_id):
 		return
+
+	var action: Dictionary = _actions[action_id]
+	var cast_time := float(action.get("cast_time", 0.0))
+	if cast_time > 0.0:
+		_start_cast(action_id, action, cast_time)
+	else:
+		_execute_action(action_id)
+
+
+func _start_cast(action_id: String, action: Dictionary, cast_time: float) -> void:
 	if not _has_valid_target():
+		_set_message("没有有效目标，无法开始施法。")
+		return
+	if not _is_target_in_range(current_target, action):
+		_set_message("目标超出技能距离，无法开始施法。")
+		return
+
+	var player := get_parent() as Node2D
+	if player == null:
+		return
+
+	casting_action_id = action_id
+	_cast_target = current_target
+	_cast_start_position = player.global_position
+	cast_duration = cast_time
+	cast_remaining = cast_time
+	_apply_recast(action_id, action)
+	_set_message("开始施法：" + str(action.get("name", action_id)))
+
+
+func _update_cast(delta: float) -> void:
+	if not is_instance_valid(_cast_target) or not _cast_target.is_alive():
+		_cancel_cast("目标失效，施法中断。")
+		return
+
+	var player := get_parent() as Node2D
+	if player == null:
+		_cancel_cast("施法者失效，施法中断。")
+		return
+
+	if player.global_position.distance_to(_cast_start_position) > CAST_MOVEMENT_TOLERANCE:
+		_cancel_cast("移动打断施法。")
+		return
+
+	cast_remaining = maxf(0.0, cast_remaining - delta)
+	if cast_remaining > 0.0:
+		return
+
+	var action_id := casting_action_id
+	var target := _cast_target
+	_clear_cast()
+	_execute_action(action_id, target, false)
+
+
+func _cancel_cast(reason: String) -> void:
+	_clear_cast()
+	_set_message(reason)
+
+
+func _clear_cast() -> void:
+	casting_action_id = ""
+	_cast_target = null
+	cast_remaining = 0.0
+	cast_duration = 0.0
+
+
+func _execute_action(action_id: String, target_override: CombatActor = null, apply_recast: bool = true) -> void:
+	if not _actions.has(action_id):
+		return
+
+	var target := current_target if target_override == null else target_override
+	if not is_instance_valid(target) or not target.is_alive():
 		_set_message("没有有效目标。")
 		return
 
 	var action: Dictionary = _actions[action_id]
-	var player := get_parent() as Node2D
-	var target_position := current_target.get_world_position()
-	var action_range := float(action.get("range", 0.0))
-
-	if player == null or player.global_position.distance_to(target_position) > action_range:
+	if not _is_target_in_range(target, action):
 		_set_message("目标超出技能距离。")
 		return
 
 	var damage := float(action.get("potency", 0.0))
-	current_target.take_damage(damage)
+	target.take_damage(damage)
 
-	if str(action.get("type", "")) == "gcd":
-		gcd_remaining = float(action.get("recast", 2.5))
-	else:
-		_cooldowns[action_id] = float(action.get("cooldown", 0.0))
+	if apply_recast:
+		_apply_recast(action_id, action)
 
 	animation_lock_remaining = float(action.get("animation_lock", 0.6))
 	_set_message("%s：威力 %d" % [str(action.get("name", action_id)), roundi(damage)])
 
 
+func _apply_recast(action_id: String, action: Dictionary) -> void:
+	if str(action.get("type", "")) == "gcd":
+		gcd_remaining = float(action.get("recast", 2.5))
+	else:
+		_cooldowns[action_id] = float(action.get("cooldown", 0.0))
+
+
+func _is_target_in_range(target: CombatActor, action: Dictionary) -> bool:
+	if not is_instance_valid(target) or not target.is_alive():
+		return false
+
+	var player := get_parent() as Node2D
+	if player == null:
+		return false
+
+	var action_range := float(action.get("range", 0.0))
+	return player.global_position.distance_to(target.get_world_position()) <= action_range
+
+
 func _has_valid_target() -> bool:
 	return is_instance_valid(current_target) and current_target.is_alive()
+
+
+func is_casting() -> bool:
+	return not casting_action_id.is_empty()
+
+
+func get_cast_action_name() -> String:
+	if not _actions.has(casting_action_id):
+		return casting_action_id
+	return str(_actions[casting_action_id].get("name", casting_action_id))
 
 
 func get_action_cooldown(action_id: String) -> float:
