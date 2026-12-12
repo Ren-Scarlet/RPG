@@ -5,8 +5,6 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/characters/TestPlayer.ts
 const GROUND_SCENE: PackedScene = preload("res://scenes/maps/BasicGround.tscn")
 const MAP_SIZE := Vector2(1600.0, 1600.0)
 
-var player: CharacterBody2D
-
 
 func _ready() -> void:
 	add_child(GROUND_SCENE.instantiate())
@@ -45,7 +43,7 @@ func _create_obstacle(obstacle_position: Vector2, obstacle_size: Vector2) -> voi
 
 
 func _spawn_player() -> void:
-	player = PLAYER_SCENE.instantiate() as CharacterBody2D
+	var player := PLAYER_SCENE.instantiate() as CharacterBody2D
 	player.position = MAP_SIZE / 2.0
 	add_child(player)
 

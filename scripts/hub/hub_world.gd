@@ -6,10 +6,10 @@ signal interaction_unavailable(interaction_id: String)
 
 const GROUND_SCENE: PackedScene = preload("res://scenes/maps/BasicGround.tscn")
 const FACILITIES := [
-	{"id": "smithy", "name": "铁匠铺", "position": Vector2(360, 360), "color": Color("#a8794d")},
-	{"id": "task_board", "name": "任务板", "position": Vector2(1240, 360), "color": Color("#8b754b")},
-	{"id": "shop", "name": "商店", "position": Vector2(360, 1240), "color": Color("#547f83")},
-	{"id": "departure", "name": "任务出发点", "position": Vector2(1240, 1240), "color": Color("#665b91")}
+	{"id": "smithy", "name": "铁匠铺", "position": Vector2(360, 360), "color": "#a8794d"},
+	{"id": "task_board", "name": "任务板", "position": Vector2(1240, 360), "color": "#8b754b"},
+	{"id": "shop", "name": "商店", "position": Vector2(360, 1240), "color": "#547f83"},
+	{"id": "departure", "name": "任务出发点", "position": Vector2(1240, 1240), "color": "#665b91"}
 ]
 
 
@@ -23,7 +23,7 @@ func _create_facility(facility: Dictionary) -> void:
 	var facility_id := str(facility["id"])
 	var display_name := str(facility["name"])
 	var facility_position: Vector2 = facility["position"]
-	var marker_color: Color = facility["color"]
+	var marker_color := Color(str(facility["color"]))
 
 	var marker := Polygon2D.new()
 	marker.position = facility_position
