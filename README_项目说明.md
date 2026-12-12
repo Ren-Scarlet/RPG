@@ -27,10 +27,10 @@
 - CombatTargetController 唯一维护当前目标、焦点目标与敌对目标列表。
 - CombatJobController 唯一读取职业配置、资源定义、资源被动规则与自动攻击参数。
 - CombatAutoAttackController 独立维护自动攻击开关、攻击距离、伤害与间隔。
-- CombatStatisticsController 只监听 CombatActor 伤害/死亡事件，维护本次战斗统计和日志；HUD 不自行累计伤害。
-- CombatHUD 只读显示，不维护第二份 HP、资源、状态、目标、冷却、读条或统计数据。
+- CombatStatisticsController 通过 CombatActor 事件维护本次战斗统计和日志；战斗单位加入场景时注册监听，不再每帧扫描全场。HUD 通过 statistics_changed 更新统计与日志，仅 DPS 数字按显示节奏刷新。
+- CombatHUD 只读显示，不维护第二份 HP、资源、状态、目标、冷却、读条或统计数据；状态与敌人列表按事件增删控件，数值只更新现有控件，不再周期性销毁重建。
 - CombatHUDResourcePanel 根据 CombatActor 资源定义动态生成资源展示；支持 bar、counter、pips 等通用显示类型，不包含职业名称或专属资源分支。
-- BossTimelineController 管理 Boss 阶段、内部时间轴、读条与取消；BossMechanicController 维护可并行执行的场地机制实例。
+- BossTimelineController 是 Boss 机制倒计时与结算的唯一时间权威；BossMechanicController 只保存场地预警几何快照并按时间轴指令结算/取消，不自行计时。
 - 玩家死亡后，技能、队列、读条、自动攻击和移动全部停止。
 
 ### 通用 HUD 布局与信息
@@ -90,7 +90,7 @@ HUD 按原型信息结构实现，而非复制原型中的武士资源显示：
 
 - 角色：data/characters/characters.json，角色可配置 job_id。
 - 职业：data/combat/jobs.json，resources 数组定义资源；每个资源配置 id、name、maximum、initial、regeneration、display。
-- 技能：data/combat/actions.json，配置类型、热键、威力、距离、GCD/独立 CD、读条、动作锁、resource_cost/resource_costs、resource_gain/resource_gains、治疗与效果。
+- 技能：data/combat/actions.json，配置类型、热键、图标图集路径/区域、威力、距离、GCD/独立 CD、读条、动作锁、resource_cost/resource_costs、resource_gain/resource_gains、治疗与效果。技能图集位于 art/icons/skills/技能图集.svg。技能自身资源获得与职业被动资源获得按配置叠加，但同一次触发只由 CombatActor 一次性提交资源变更。
 - 状态效果：技能效果可使用 stack_policy（refresh、stack、strongest）、max_stacks、duration、interval、potency、stat 和 modifier。
 - Boss 时间轴：data/combat/training_boss_timeline.json，按阶段阈值配置事件时间、读条与机制参数。
 
@@ -106,8 +106,8 @@ HUD 按原型信息结构实现，而非复制原型中的武士资源显示：
 - scripts/combat/combat_statistics_controller.gd：战斗伤害统计与战斗日志。
 - scripts/combat/combat_hud.gd：通用 HUD 布局与只读状态呈现。
 - scripts/combat/combat_hud_resource_panel.gd：数据驱动的多资源显示。
-- scripts/combat/boss_timeline_controller.gd：Boss 阶段、时间轴事件、读条生命周期。
-- scripts/combat/boss_mechanic_controller.gd：多实例场地预警与判定。
+- scripts/combat/boss_timeline_controller.gd：Boss 阶段、时间轴事件、唯一读条计时与机制结算时机。
+- scripts/combat/boss_mechanic_controller.gd：多实例场地预警几何快照与伤害判定，不持有独立倒计时。
 - scripts/maps、scripts/hub、scripts/ui：地图、副本/据点与界面流程。
 - data：角色、职业、技能、Boss 时间轴和任务配置。
 
