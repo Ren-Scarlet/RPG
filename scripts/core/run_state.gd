@@ -1,7 +1,9 @@
 extends Node
 ## 运行时任务状态唯一来源，包含本次副本的任务计时。
 
-var current_task: Dictionary = {}\nvar hub_player_position := Vector2(800.0, 800.0)\nvar has_saved_hub_player_position := false
+var current_task: Dictionary = {}
+var hub_player_position := Vector2(800.0, 800.0)
+var has_saved_hub_player_position := false
 var task_elapsed_seconds := 0.0
 var _task_timer_running := false
 
@@ -11,7 +13,16 @@ func _process(delta: float) -> void:
 		task_elapsed_seconds += delta
 
 
-func save_hub_player_position(position: Vector2) -> void:\n	hub_player_position = position\n	has_saved_hub_player_position = true\n\n\nfunc get_hub_player_position() -> Vector2:\n	return hub_player_position\n\n\nfunc accept_task(task_data: Dictionary) -> void:
+func save_hub_player_position(position: Vector2) -> void:
+	hub_player_position = position
+	has_saved_hub_player_position = true
+
+
+func get_hub_player_position() -> Vector2:
+	return hub_player_position
+
+
+func accept_task(task_data: Dictionary) -> void:
 	current_task = task_data.duplicate(true)
 	task_elapsed_seconds = 0.0
 	_task_timer_running = false
