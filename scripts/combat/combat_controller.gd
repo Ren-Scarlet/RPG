@@ -295,10 +295,10 @@ func _execute_action(action_id: String, target_override: CombatActor = null, app
 	if not _validate_target(action, target) or not _can_pay_cost(action):
 		return
 	var costs := _get_action_costs(action)
+	var resource_changes: Dictionary = {}
 	for resource_id in costs:
-		if not _player_actor.spend_resource(float(costs[resource_id]), str(resource_id)):
-			_set_message("资源条件已变化，技能未执行。")
-			return
+		var id := str(resource_id)
+		resource_changes[id] = -float(costs[resource_id])
 	var damage := maxf(0.0, float(action.get("potency", 0.0)))
 	if is_instance_valid(target) and damage > 0.0:
 		target.take_damage(damage, _player_actor)
@@ -323,7 +323,10 @@ func _execute_action(action_id: String, target_override: CombatActor = null, app
 			var id := str(resource_id)
 			gains[id] = float(gains.get(id, 0.0)) + float(passive_gains[resource_id])
 		_job.apply_trigger_effects(trigger_id)
-	_player_actor.apply_resource_changes(gains)
+	for resource_id in gains:
+		var id := str(resource_id)
+		resource_changes[id] = float(resource_changes.get(id, 0.0)) + float(gains[resource_id])
+	_player_actor.apply_resource_changes(resource_changes)
 	if apply_recast:
 		_apply_recast(action_id, action)
 	animation_lock_remaining = maxf(0.0, float(action.get("animation_lock", 0.6)))
