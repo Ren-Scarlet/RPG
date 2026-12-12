@@ -8,7 +8,15 @@
     "animation_lock": 0.6,
     "range": 180,
     "potency": 100,
-    "resource_gain": 10
+    "resource_gain": 10,
+    "icon": "res://art/icons/skills/技能图集.svg",
+    "icon_region": [
+      0,
+      0,
+      64,
+      64
+    ],
+    "icon_fallback": "⚔"
   },
   {
     "id": "test_ability",
@@ -19,7 +27,15 @@
     "animation_lock": 0.6,
     "range": 180,
     "potency": 80,
-    "resource_gain": 20
+    "resource_gain": 20,
+    "icon": "res://art/icons/skills/技能图集.svg",
+    "icon_region": [
+      64,
+      0,
+      64,
+      64
+    ],
+    "icon_fallback": "✹"
   },
   {
     "id": "training_spell",
@@ -31,7 +47,15 @@
     "animation_lock": 0.6,
     "range": 240,
     "potency": 200,
-    "resource_cost": 10
+    "resource_cost": 10,
+    "icon": "res://art/icons/skills/技能图集.svg",
+    "icon_region": [
+      128,
+      0,
+      64,
+      64
+    ],
+    "icon_fallback": "➤"
   },
   {
     "id": "bleeding_strike",
@@ -55,7 +79,15 @@
         "stack_policy": "stack",
         "max_stacks": 3
       }
-    ]
+    ],
+    "icon": "res://art/icons/skills/技能图集.svg",
+    "icon_region": [
+      192,
+      0,
+      64,
+      64
+    ],
+    "icon_fallback": "✦"
   },
   {
     "id": "battle_mend",
@@ -78,7 +110,15 @@
         "duration": 10,
         "target": "self"
       }
-    ]
+    ],
+    "icon": "res://art/icons/skills/技能图集.svg",
+    "icon_region": [
+      256,
+      0,
+      64,
+      64
+    ],
+    "icon_fallback": "✚"
   },
   {
     "id": "expose_strike",
@@ -100,7 +140,15 @@
         "duration": 10,
         "target": "enemy"
       }
-    ]
+    ],
+    "icon": "res://art/icons/skills/技能图集.svg",
+    "icon_region": [
+      320,
+      0,
+      64,
+      64
+    ],
+    "icon_fallback": "◆"
   },
   {
     "id": "battle_regeneration",
@@ -122,6 +170,14 @@
         "potency": 35,
         "target": "self"
       }
-    ]
+    ],
+    "icon": "res://art/icons/skills/技能图集.svg",
+    "icon_region": [
+      384,
+      0,
+      64,
+      64
+    ],
+    "icon_fallback": "✚"
   }
 ]
