@@ -26,8 +26,9 @@ func _ready() -> void:
 
 
 func _load_tasks() -> void:
-	for entry in JSON_DATA_LOADER.load_array(TASK_DATA_PATH, "任务"):
-		if entry is Dictionary and entry.has("id") and entry.has("rank") and entry.has("map_scene"):
+	tasks.clear()
+	for entry in JSON_DATA_LOADER.load_unique_array(TASK_DATA_PATH, "任务"):
+		if entry.has("rank") and entry.has("map_scene"):
 			tasks.append(entry)
 
 
