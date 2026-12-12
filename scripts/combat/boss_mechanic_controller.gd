@@ -83,7 +83,7 @@ func _resolve() -> void:
 	for actor in get_tree().get_nodes_in_group("combat_actors"):
 		if not actor is CombatActor or actor.faction != &"player" or not actor.is_alive():
 			continue
-		var position := actor.get_world_position()
+		var position: Vector2 = actor.get_world_position()
 		var hit := false
 		match str(_mechanic.get("shape", "circle")):
 			"circle":
