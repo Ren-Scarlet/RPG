@@ -171,7 +171,7 @@ func _build_interface() -> void:
 	var player_layout := HBoxContainer.new()
 	player_layout.add_theme_constant_override("separation", 10)
 	player_panel.add_child(player_layout)
-		_avatar_panel = PanelContainer.new()
+	_avatar_panel = PanelContainer.new()
 	_avatar_panel.custom_minimum_size = Vector2(64, 72)
 	player_layout.add_child(_avatar_panel)
 	_avatar_label = _make_label(_avatar_panel, "●", 26)
