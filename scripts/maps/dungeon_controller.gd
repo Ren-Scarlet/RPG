@@ -96,7 +96,7 @@ func _build_hud() -> void:
 
 	var task_panel := PanelContainer.new()
 	task_panel.position = Vector2(20, 20)
-	task_panel.custom_minimum_size = Vector2(360, 90)
+	task_panel.size = Vector2(360, 90)
 	interface.add_child(task_panel)
 
 	var task_label := Label.new()
