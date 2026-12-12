@@ -49,12 +49,12 @@ func bind_controller(value: CombatController) -> void:
 		player_actor.health_changed.connect(_on_player_health_changed)
 		player_actor.resource_changed.connect(_on_player_resource_changed)
 		player_actor.status_changed.connect(_refresh_status)
+		player_actor.defeated.connect(_on_player_defeated)
 		player_name.text = player_actor.display_name
 		_on_player_health_changed(player_actor.current_hp, player_actor.max_hp)
 		_on_player_resource_changed(player_actor.current_resource, player_actor.max_resource, player_actor.resource_name)
-	_boss_timeline = get_tree().get_first_node_in_group("boss_timeline") as BossTimelineController
-	_on_target_changed(controller.current_target)
-	_on_focus_target_changed(controller.focus_target)
+	_on_target_changed(controller.get_current_target())
+	_on_focus_target_changed(controller.get_focus_target())
 	_on_message_changed(controller.last_message)
 	_build_action_slots()
 
@@ -66,7 +66,7 @@ func _process(delta: float) -> void:
 	if _refresh_accumulator >= 0.15:
 		_refresh_accumulator = 0.0
 		_update_cooldowns()
-		auto_attack_label.text = "自动攻击：" + ("开启" if controller.auto_attack_enabled else "关闭") + "（T切换）"
+		auto_attack_label.text = "自动攻击：" + ("开启" if controller.is_auto_attack_enabled() else "关闭") + "（T切换）"
 		_refresh_status()
 		_refresh_party()
 		_refresh_target_list()
@@ -125,7 +125,7 @@ func _build_interface() -> void:
 	var party_layout := VBoxContainer.new()
 	party_panel.add_child(party_layout)
 	_make_label(party_layout, "队伍", 15)
-	party_label = _make_label(party_layout, "1. 冒险者", 12)
+	party_label = _make_label(party_layout, "单人测试：冒险者", 12)
 
 	var target_list_panel := _make_panel(root, Vector2(950, 20), Vector2(310, 150))
 	var target_list_layout := VBoxContainer.new()
@@ -186,7 +186,6 @@ func _build_action_slots() -> void:
 	for child in action_slots.get_children():
 		child.queue_free()
 	for action_id in controller.get_action_ids():
-		var data := controller.get_action_data(action_id)
 		var label := _make_label(action_slots, "", 12)
 		label.name = "Action_" + action_id
 		label.text = "%s  %s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id)]
@@ -197,6 +196,7 @@ func _on_target_changed(target: CombatActor) -> void:
 		if _bound_target.health_changed.is_connected(_on_target_health_changed):
 			_bound_target.health_changed.disconnect(_on_target_health_changed)
 	_bound_target = target
+	_bind_boss_timeline()
 	if is_instance_valid(_bound_target) and _bound_target.is_alive():
 		_bound_target.health_changed.connect(_on_target_health_changed)
 		target_name.text = _bound_target.display_name
@@ -234,6 +234,11 @@ func _on_message_changed(message: String) -> void:
 	message_label.text = message
 
 
+func _on_player_defeated(_actor: CombatActor) -> void:
+	player_name.text = "已阵亡 · " + player_actor.display_name
+	player_cast_panel.visible = false
+
+
 func _update_cooldowns() -> void:
 	gcd_label.text = "公共冷却：%.1f 秒" % controller.gcd_remaining if controller.gcd_remaining > 0.0 else "公共冷却：就绪"
 	gcd_bar.max_value = maxf(0.1, controller.gcd_duration)
@@ -248,9 +253,16 @@ func _update_cooldowns() -> void:
 		slot.text = "%s  %s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), suffix]
 
 
+func _bind_boss_timeline() -> void:
+	_boss_timeline = null
+	if not is_instance_valid(_bound_target):
+		return
+	var boss_node := _bound_target.get_parent()
+	if is_instance_valid(boss_node):
+		_boss_timeline = boss_node.get_node_or_null("TimelineController") as BossTimelineController
+
+
 func _update_boss_cast() -> void:
-	if not is_instance_valid(_boss_timeline):
-		_boss_timeline = get_tree().get_first_node_in_group("boss_timeline") as BossTimelineController
 	if not is_instance_valid(_boss_timeline):
 		boss_cast_panel.visible = false
 		return
@@ -287,15 +299,15 @@ func _refresh_status() -> void:
 
 func _refresh_party() -> void:
 	if is_instance_valid(player_actor):
-		party_label.text = "1. %s  HP %d/%d" % [player_actor.display_name, roundi(player_actor.current_hp), roundi(player_actor.max_hp)]
+		party_label.text = "单人测试：%s  HP %d/%d" % [player_actor.display_name, roundi(player_actor.current_hp), roundi(player_actor.max_hp)]
 
 
 func _refresh_target_list() -> void:
 	var lines: Array[String] = []
-	for actor in get_tree().get_nodes_in_group("combat_actors"):
-		if actor is CombatActor and actor.faction == &"enemy" and actor.is_alive():
-			var marker := "▶ " if actor == _bound_target else "　"
-			lines.append("%s%s  %d%%" % [marker, actor.display_name, roundi(actor.current_hp / actor.max_hp * 100.0)])
+	for actor in controller.get_hostile_targets():
+		var marker := "▶ " if actor == _bound_target else "　"
+		var hp_percent := roundi(actor.current_hp / maxf(1.0, actor.max_hp) * 100.0)
+		lines.append("%s%s  %d%%" % [marker, actor.display_name, hp_percent])
 	target_list_label.text = "\n".join(lines) if not lines.is_empty() else "无敌对目标"
 
 

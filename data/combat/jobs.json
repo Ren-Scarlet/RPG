@@ -6,23 +6,16 @@
     "resource_max": 100,
     "resource_initial": 50,
     "resource_regen": 0,
+    "auto_attack": {
+      "damage": 35,
+      "interval": 2.5,
+      "range": 90
+    },
     "passives": [
-      {
-        "trigger": "gcd_hit",
-        "resource_gain": 2
-      },
-      {
-        "trigger": "ability_hit",
-        "resource_gain": 3
-      },
-      {
-        "trigger": "auto_attack_hit",
-        "resource_gain": 1
-      },
-      {
-        "trigger": "damage_taken",
-        "resource_gain": 3
-      }
+      {"trigger": "gcd_hit", "resource_gain": 2},
+      {"trigger": "ability_hit", "resource_gain": 3},
+      {"trigger": "auto_attack_hit", "resource_gain": 1},
+      {"trigger": "damage_taken", "resource_gain": 3}
     ]
   }
 ]

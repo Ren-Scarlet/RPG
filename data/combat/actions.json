@@ -51,7 +51,9 @@
         "duration": 12,
         "interval": 3,
         "potency": 25,
-        "target": "enemy"
+        "target": "enemy",
+        "stack_policy": "stack",
+        "max_stacks": 3
       }
     ]
   },
