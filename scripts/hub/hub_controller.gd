@@ -9,7 +9,7 @@ const TASK_BOARD_SCENE_PATH := "res://scenes/hub/TaskBoard.tscn"
 var current_interaction_id := ""
 var current_interaction_name := ""
 var interaction_hint: Label
-var status_label: Label
+var status_label: Label\nvar player: CharacterBody2D
 
 
 func _ready() -> void:
@@ -115,3 +115,4 @@ func _depart_for_task() -> void:
 		push_error("当前任务没有有效的副本场景：" + map_scene_path)
 		return
 	get_tree().change_scene_to_file(map_scene_path)
+\n\nfunc _save_player_position() -> void:\n\tif is_instance_valid(player):\n\t\tRunState.save_hub_player_position(player.global_position)\n

@@ -83,13 +83,13 @@ func _process(delta: float) -> void:
 		return
 	_refresh_accumulator += delta
 	_task_refresh_accumulator += delta
+	_refresh_cast_bars()
+	_refresh_action_timers()
 	if _refresh_accumulator >= 0.15:
 		_refresh_accumulator = 0.0
 		_refresh_action_slots()
 		_refresh_enemy_list()
 		_refresh_statuses()
-		_update_boss_cast()
-		_update_player_cast()
 		_refresh_statistics()
 	if _task_refresh_accumulator >= 0.5:
 		_task_refresh_accumulator = 0.0
@@ -325,21 +325,62 @@ func _build_action_slots() -> void:
 	_action_slots.clear()
 	for action_id in controller.get_action_ids():
 		var slot := VBoxContainer.new()
-		slot.custom_minimum_size = Vector2(76, 64)
+		slot.custom_minimum_size = Vector2(76, 60)
 		_action_list.add_child(slot)
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(76, 48)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(controller.use_action.bind(action_id))
 		slot.add_child(button)
+		var shade := ColorRect.new()
+		shade.color = Color(0.02, 0.03, 0.05, 0.72)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shade.visible = false
+		button.add_child(shade)
+		var cooldown_label := Label.new()
+		cooldown_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cooldown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cooldown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		cooldown_label.add_theme_font_size_override("font_size", 18)
+		cooldown_label.add_theme_color_override("font_color", Color.WHITE)
+		cooldown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cooldown_label.visible = false
+		button.add_child(cooldown_label)
 		var cooldown_bar := ProgressBar.new()
-		cooldown_bar.custom_minimum_size = Vector2(70, 6)
+		cooldown_bar.custom_minimum_size = Vector2(70, 7)
 		cooldown_bar.show_percentage = false
 		slot.add_child(cooldown_bar)
-		_action_slots[action_id] = {"button": button, "bar": cooldown_bar}
+		_action_slots[action_id] = {
+			"button": button,
+			"shade": shade,
+			"cooldown_label": cooldown_label,
+			"bar": cooldown_bar
+		}
 
 
 func _refresh_action_slots() -> void:
+	if not is_instance_valid(controller):
+		return
+	for action_id in controller.get_action_ids():
+		var slot: Dictionary = _action_slots.get(action_id, {})
+		if slot.is_empty():
+			continue
+		var data := controller.get_action_data(action_id)
+		var button := slot["button"] as Button
+		var costs := controller.get_action_costs(action_id)
+		var cost_text := ""
+		for resource_id in costs:
+			var resource := player_actor.get_resource_data(str(resource_id))
+			cost_text += " %s:%s" % [str(resource.get("name", resource_id)), _format_number(float(costs[resource_id]))]
+		var queue_text := " · 队列" if controller.queued_action_id == action_id else ""
+		var combo_text := str(data.get("combo_hint", ""))
+		button.text = "%s\\n%s%s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), cost_text, queue_text]
+		button.tooltip_text = str(data.get("description", "")) + (("\\n" + combo_text) if not combo_text.is_empty() else "")
+		button.disabled = not controller.get_action_ready(action_id)
+
+
+func _refresh_action_timers() -> void:
 	if not is_instance_valid(controller):
 		return
 	_gcd_label.text = "GCD %.1f秒" % controller.gcd_remaining if controller.gcd_remaining > 0.0 else "GCD 就绪"
@@ -350,23 +391,23 @@ func _refresh_action_slots() -> void:
 		if slot.is_empty():
 			continue
 		var data := controller.get_action_data(action_id)
-		var button := slot["button"] as Button
+		var is_gcd := str(data.get("type", "")) == "gcd"
+		var remaining := controller.gcd_remaining if is_gcd else controller.get_action_cooldown(action_id)
+		var maximum := controller.gcd_duration if is_gcd else controller.get_action_cooldown_duration(action_id)
+		var shade := slot["shade"] as ColorRect
+		var cooldown_label := slot["cooldown_label"] as Label
 		var cooldown_bar := slot["bar"] as ProgressBar
-		var cooldown := controller.get_action_cooldown(action_id)
-		var maximum := controller.get_action_cooldown_duration(action_id)
-		var costs := controller.get_action_costs(action_id)
-		var cost_text := ""
-		for resource_id in costs:
-			var resource := player_actor.get_resource_data(str(resource_id))
-			cost_text += " %s:%s" % [str(resource.get("name", resource_id)), _format_number(float(costs[resource_id]))]
-		var queue_text := " · 队列" if controller.queued_action_id == action_id else ""
-		var cooldown_text := " %.1fs" % cooldown if cooldown > 0.0 else ""
-		var combo_text := str(data.get("combo_hint", ""))
-		button.text = "%s\n%s%s%s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), cooldown_text, cost_text, queue_text]
-		button.tooltip_text = str(data.get("description", "")) + (("\n" + combo_text) if not combo_text.is_empty() else "")
-		button.disabled = not controller.get_action_ready(action_id)
-		cooldown_bar.max_value = maximum
-		cooldown_bar.value = maximum - cooldown if cooldown > 0.0 else 0.0
+		var cooling := remaining > 0.01
+		shade.visible = cooling
+		cooldown_label.visible = cooling
+		cooldown_label.text = "%.1f" % remaining if cooling else ""
+		cooldown_bar.max_value = maxf(0.1, maximum)
+		cooldown_bar.value = clampf(maximum - remaining, 0.0, maximum)
+
+
+func _refresh_cast_bars() -> void:
+	_update_boss_cast()
+	_update_player_cast()
 
 
 func _on_target_changed(target: CombatActor) -> void:
