@@ -185,9 +185,12 @@ func _build_interface() -> void:
 	player_details.custom_minimum_size.x = 190
 	player_layout.add_child(player_details)
 	var identity := HBoxContainer.new()
+	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	player_details.add_child(identity)
 	_player_name = _make_label(identity, "玩家", 14)
+	_player_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_player_level = _make_label(identity, "Lv 1", 11)
+	_player_level.custom_minimum_size.x = 36
 	_player_hp = _make_bar(player_details, 205, 13)
 	_player_hp_text = _make_label(player_details, "HP", 11)
 	_resource_panel = CombatHUDResourcePanel.new()
@@ -199,7 +202,7 @@ func _build_interface() -> void:
 	_status_list.add_theme_constant_override("v_separation", 4)
 	status_panel.add_child(_status_list)
 
-	var action_panel := _make_anchored_panel(_root, Vector2(340, -12), Vector2(620, 116), Control.PRESET_BOTTOM_LEFT)
+	var action_panel := _make_anchored_panel(_root, Vector2(340, -12), Vector2(620, 128), Control.PRESET_BOTTOM_LEFT)
 	var action_layout := VBoxContainer.new()
 	action_panel.add_child(action_layout)
 	_gcd_label = _make_label(action_layout, "GCD 就绪", 11)
@@ -328,18 +331,18 @@ func _build_action_slots() -> void:
 	_action_slots.clear()
 	for action_id in controller.get_action_ids():
 		var slot := VBoxContainer.new()
-		slot.custom_minimum_size = Vector2(76, 92)
+		slot.custom_minimum_size = Vector2(76, 84)
 		slot.add_theme_constant_override("separation", 2)
 		_action_list.add_child(slot)
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(68, 68)
+		button.custom_minimum_size = Vector2(64, 64)
 		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		button.add_theme_font_size_override("font_size", 20)
 		button.pressed.connect(controller.use_action.bind(action_id))
 		slot.add_child(button)
 		var action_name := _make_label(slot, controller.get_action_name(action_id), 9)
-		action_name.custom_minimum_size = Vector2(76, 20)
+		action_name.custom_minimum_size = Vector2(76, 18)
 		action_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		action_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var shade := ColorRect.new()
