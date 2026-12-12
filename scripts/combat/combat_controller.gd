@@ -301,7 +301,7 @@ func _execute_action(action_id: String, target_override: CombatActor = null, app
 		if effect is Dictionary:
 			var effect_target := _player_actor if str(effect.get("target", "enemy")) == "self" else target
 			if is_instance_valid(effect_target):
-				var applied := effect.duplicate(true)
+				var applied: Dictionary = effect.duplicate(true)
 				applied["source"] = _player_actor
 				effect_target.apply_status(applied)
 	_player_actor.set_resource(_player_actor.current_resource + float(action.get("resource_gain", 0.0)))
@@ -345,7 +345,7 @@ func _trigger_job_passives(trigger: String) -> void:
 		_player_actor.set_resource(_player_actor.current_resource + float(passive.get("resource_gain", 0.0)))
 		var effect: Dictionary = passive.get("status", {})
 		if not effect.is_empty():
-			var applied := effect.duplicate(true)
+			var applied: Dictionary = effect.duplicate(true)
 			applied["source"] = _player_actor
 			_player_actor.apply_status(applied)
 
