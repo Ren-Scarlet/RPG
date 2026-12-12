@@ -45,7 +45,7 @@ func get_task_time_text() -> String:
 	if not has_task_time_limit():
 		return "不限时"
 	var remaining := int(ceil(get_task_time_remaining()))
-	return "剩余 %02d:%02d" % [remaining / 60, remaining % 60]
+	return "剩余 %02d:%02d" % [floori(float(remaining) / 60.0), remaining % 60]
 
 
 func clear_task() -> void:

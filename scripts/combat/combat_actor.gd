@@ -117,7 +117,8 @@ func get_resource_ids() -> Array[String]:
 
 
 func get_resource_data(resource_id: String) -> Dictionary:
-	return (_resources.get(resource_id, {}) as Dictionary).duplicate(true)
+	var data: Dictionary = _resources.get(resource_id, {})
+	return data.duplicate(true)
 
 
 func get_resources() -> Array[Dictionary]:

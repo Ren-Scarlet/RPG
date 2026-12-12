@@ -224,8 +224,9 @@ func _get_action_costs(action: Dictionary) -> Dictionary:
 func _can_pay_cost(action: Dictionary) -> bool:
 	if not is_instance_valid(_player_actor) or not _player_actor.is_alive():
 		return false
-	for resource_id in _get_action_costs(action):
-		if _player_actor.get_resource_value(str(resource_id)) < float(_get_action_costs(action)[resource_id]):
+	var costs := _get_action_costs(action)
+	for resource_id in costs:
+		if _player_actor.get_resource_value(str(resource_id)) < float(costs[resource_id]):
 			return false
 	return true
 
@@ -376,7 +377,8 @@ func get_action_ids() -> Array[String]:
 
 
 func get_action_data(action_id: String) -> Dictionary:
-	return (_actions.get(action_id, {}) as Dictionary).duplicate(true)
+	var action: Dictionary = _actions.get(action_id, {})
+	return action.duplicate(true)
 
 
 func is_casting() -> bool:

@@ -26,6 +26,8 @@ var _mechanic_bar: ProgressBar
 var _enemy_list: VBoxContainer
 var _player_name: Label
 var _player_level: Label
+var _avatar_panel: PanelContainer
+var _avatar_label: Label
 var _player_hp: ProgressBar
 var _player_hp_text: Label
 var _resource_panel: CombatHUDResourcePanel
@@ -64,7 +66,7 @@ func bind_controller(value: CombatController) -> void:
 		player_actor.health_changed.connect(_on_player_health_changed)
 		player_actor.status_changed.connect(_refresh_statuses)
 		player_actor.defeated.connect(_on_player_defeated)
-		_player_name.text = player_actor.display_name
+		_refresh_player_identity()
 		_on_player_health_changed(player_actor.current_hp, player_actor.max_hp)
 		_resource_panel.setup(player_actor)
 	_refresh_task()
@@ -169,12 +171,12 @@ func _build_interface() -> void:
 	var player_layout := HBoxContainer.new()
 	player_layout.add_theme_constant_override("separation", 10)
 	player_panel.add_child(player_layout)
-	var avatar := PanelContainer.new()
-	avatar.custom_minimum_size = Vector2(64, 72)
-	player_layout.add_child(avatar)
-	var avatar_label := _make_label(avatar, "●", 26)
-	avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_avatar_panel = PanelContainer.new()
+	_avatar_panel.custom_minimum_size = Vector2(64, 72)
+	player_layout.add_child(_avatar_panel)
+	_avatar_label = _make_label(_avatar_panel, "●", 26)
+	_avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var player_details := VBoxContainer.new()
 	player_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	player_layout.add_child(player_details)
@@ -187,13 +189,13 @@ func _build_interface() -> void:
 	_resource_panel = CombatHUDResourcePanel.new()
 	player_details.add_child(_resource_panel)
 
-	var status_panel := _make_anchored_panel(_root, Vector2(345, -142), Vector2(300, 64), Control.PRESET_BOTTOM_LEFT)
+	var status_panel := _make_anchored_panel(_root, Vector2(345, -216), Vector2(620, 32), Control.PRESET_BOTTOM_LEFT)
 	_status_list = HFlowContainer.new()
 	_status_list.add_theme_constant_override("h_separation", 5)
 	_status_list.add_theme_constant_override("v_separation", 4)
 	status_panel.add_child(_status_list)
 
-	var action_panel := _make_anchored_panel(_root, Vector2(-325, -126), Vector2(650, 110), Control.PRESET_BOTTOM_RIGHT)
+	var action_panel := _make_anchored_panel(_root, Vector2(340, -126), Vector2(620, 110), Control.PRESET_BOTTOM_LEFT)
 	var action_layout := VBoxContainer.new()
 	action_panel.add_child(action_layout)
 	_gcd_label = _make_label(action_layout, "GCD 就绪", 11)
@@ -361,7 +363,7 @@ func _refresh_action_slots() -> void:
 		var combo_text := str(data.get("combo_hint", ""))
 		button.text = "%s\n%s%s%s%s" % [controller.get_action_hotkey(action_id), controller.get_action_name(action_id), cooldown_text, cost_text, queue_text]
 		button.tooltip_text = str(data.get("description", "")) + (("\n" + combo_text) if not combo_text.is_empty() else "")
-		button.disabled = not controller.get_action_ready(action_id) and cooldown <= 0.0 and controller.queued_action_id != action_id
+		button.disabled = not controller.get_action_ready(action_id)
 		cooldown_bar.max_value = maximum
 		cooldown_bar.value = maximum - cooldown if cooldown > 0.0 else 0.0
 
@@ -387,6 +389,24 @@ func _on_target_health_changed(current: float, maximum: float) -> void:
 	_target_hp.max_value = maximum
 	_target_hp.value = current
 	_target_hp_text.text = "HP %d / %d" % [roundi(current), roundi(maximum)]
+
+
+func _refresh_player_identity() -> void:
+	if not is_instance_valid(player_actor):
+		return
+	var selected: Dictionary = get_tree().root.get_meta("selected_character", {})
+	_player_name.text = str(selected.get("name", player_actor.display_name))
+	_player_level.text = "Lv %d" % int(selected.get("level", 1))
+	var portrait_path := str(selected.get("portrait_path", selected.get("portrait", "")))
+	if not portrait_path.is_empty() and ResourceLoader.exists(portrait_path):
+		var portrait_texture := load(portrait_path) as Texture2D
+		if is_instance_valid(portrait_texture):
+			var portrait := TextureRect.new()
+			portrait.texture = portrait_texture
+			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			_avatar_panel.add_child(portrait)
+			_avatar_label.visible = false
 
 
 func _on_player_health_changed(current: float, maximum: float) -> void:
