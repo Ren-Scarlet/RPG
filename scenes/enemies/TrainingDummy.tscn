@@ -1,0 +1,22 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/combat_actor.gd" id="1"]
+
+[node name="TrainingDummy" type="Node2D"]
+
+[node name="Body" type="Polygon2D" parent="."]
+color = Color(0.72, 0.48, 0.25, 1)
+polygon = PackedVector2Array(-28, -34, 28, -34, 34, -12, 34, 22, 18, 38, -18, 38, -34, 22, -34, -12)
+
+[node name="SelectionRing" type="Line2D" parent="."]
+visible = false
+width = 3.0
+default_color = Color(1, 0.83, 0.35, 1)
+points = PackedVector2Array(-44, 0, -31, -31, 0, -44, 31, -31, 44, 0, 31, 31, 0, 44, -31, 31, -44, 0)
+
+[node name="CombatActor" type="Node" parent="."]
+script = ExtResource("1")
+display_name = "训练木人"
+faction = &"enemy"
+max_hp = 10000.0
+target_radius = 54.0

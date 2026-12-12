@@ -1,15 +1,20 @@
 extends Node2D
-## 测试副本流程：加载共用方形地面、生成障碍与玩家，并显示任务信息。
+## 测试副本流程：加载地面、障碍、玩家、训练木人与任务/战斗 HUD。
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/characters/TestPlayer.tscn")
 const GROUND_SCENE: PackedScene = preload("res://scenes/maps/BasicGround.tscn")
+const TRAINING_DUMMY_SCENE: PackedScene = preload("res://scenes/enemies/TrainingDummy.tscn")
+const COMBAT_HUD_SCENE: PackedScene = preload("res://scenes/ui/CombatHUD.tscn")
 const MAP_SIZE := Vector2(1600.0, 1600.0)
+
+var player: CharacterBody2D
 
 
 func _ready() -> void:
 	add_child(GROUND_SCENE.instantiate())
 	_build_obstacles()
 	_spawn_player()
+	_spawn_training_dummy()
 	_build_hud()
 
 
@@ -43,9 +48,15 @@ func _create_obstacle(obstacle_position: Vector2, obstacle_size: Vector2) -> voi
 
 
 func _spawn_player() -> void:
-	var player := PLAYER_SCENE.instantiate() as CharacterBody2D
+	player = PLAYER_SCENE.instantiate() as CharacterBody2D
 	player.position = MAP_SIZE / 2.0
 	add_child(player)
+
+
+func _spawn_training_dummy() -> void:
+	var dummy := TRAINING_DUMMY_SCENE.instantiate() as Node2D
+	dummy.position = MAP_SIZE / 2.0 + Vector2(0, -180)
+	add_child(dummy)
 
 
 func _build_hud() -> void:
@@ -53,16 +64,20 @@ func _build_hud() -> void:
 	add_child(layer)
 	var interface := Control.new()
 	interface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	interface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(interface)
+
 	var task_panel := PanelContainer.new()
 	task_panel.position = Vector2(20, 20)
 	task_panel.size = Vector2(360, 90)
 	interface.add_child(task_panel)
+
 	var task_label := Label.new()
 	var task_title := str(RunState.current_task.get("title", "自由测试地图"))
 	task_label.text = "当前任务：" + task_title + "\nWASD / 方向键移动"
 	task_label.add_theme_font_size_override("font_size", 18)
 	task_panel.add_child(task_label)
+
 	var return_button := Button.new()
 	return_button.text = "返回据点"
 	return_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -72,6 +87,10 @@ func _build_hud() -> void:
 	return_button.offset_bottom = 68
 	return_button.pressed.connect(_on_return_pressed)
 	interface.add_child(return_button)
+
+	var combat_hud := COMBAT_HUD_SCENE.instantiate()
+	add_child(combat_hud)
+	combat_hud.bind_controller(player.get_node("CombatController"))
 
 
 func _on_return_pressed() -> void:
