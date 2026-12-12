@@ -63,11 +63,21 @@ func _get_selected_job_id() -> String:
 
 
 func _load_actions() -> void:
+	_actions.clear()
+	_action_order.clear()
 	for entry in JSON_DATA_LOADER.load_array(ACTION_DATA_PATH, "战斗技能"):
-		if entry is Dictionary and entry.has("id") and entry.has("type"):
-			var action_id := str(entry["id"])
-			_actions[action_id] = entry
-			_action_order.append(action_id)
+		if not entry is Dictionary:
+			continue
+		var action_id := str(entry.get("id", "")).strip_edges()
+		var action_type := str(entry.get("type", ""))
+		if action_id.is_empty() or not ["gcd", "ability"].has(action_type):
+			push_warning("忽略无效技能配置：%s" % str(entry))
+			continue
+		if _actions.has(action_id):
+			push_warning("技能 ID 重复，忽略后续配置：%s" % action_id)
+			continue
+		_actions[action_id] = entry.duplicate(true)
+		_action_order.append(action_id)
 
 
 func _load_keybindings() -> void:
@@ -115,7 +125,7 @@ func _process(delta: float) -> void:
 	if is_casting():
 		_update_cast(delta)
 	if _auto_attack.update(delta, get_current_target(), is_casting()):
-		_job.trigger("auto_attack_hit")
+		_apply_passive_trigger("auto_attack_hit")
 	if not is_casting() and not queued_action_id.is_empty() and gcd_remaining <= 0.0 and animation_lock_remaining <= 0.0:
 		var action_id := queued_action_id
 		queued_action_id = ""
@@ -297,7 +307,6 @@ func _execute_action(action_id: String, target_override: CombatActor = null, app
 	var damage := maxf(0.0, float(action.get("potency", 0.0)))
 	if is_instance_valid(target) and damage > 0.0:
 		target.take_damage(damage, _player_actor)
-		_job.trigger("gcd_hit" if str(action.get("type", "")) == "gcd" else "ability_hit")
 	var healing := maxf(0.0, float(action.get("healing", 0.0)))
 	if healing > 0.0:
 		_player_actor.heal(healing)
@@ -312,9 +321,14 @@ func _execute_action(action_id: String, target_override: CombatActor = null, app
 	var gains: Dictionary = action.get("resource_gains", {}).duplicate(true)
 	if gains.is_empty() and float(action.get("resource_gain", 0.0)) != 0.0:
 		gains = {str(action.get("resource_id", "primary")): float(action.get("resource_gain", 0.0))}
-	for resource_id in gains:
-		var id := str(resource_id)
-		_player_actor.set_resource(_player_actor.get_resource_value(id) + float(gains[resource_id]), id)
+	if is_instance_valid(target) and damage > 0.0:
+		var trigger_id := "gcd_hit" if str(action.get("type", "")) == "gcd" else "ability_hit"
+		var passive_gains := _job.get_resource_gains(trigger_id)
+		for resource_id in passive_gains:
+			var id := str(resource_id)
+			gains[id] = float(gains.get(id, 0.0)) + float(passive_gains[resource_id])
+		_job.apply_trigger_effects(trigger_id)
+	_player_actor.apply_resource_changes(gains)
 	if apply_recast:
 		_apply_recast(action_id, action)
 	animation_lock_remaining = maxf(0.0, float(action.get("animation_lock", 0.6)))
@@ -330,7 +344,14 @@ func _apply_recast(action_id: String, action: Dictionary) -> void:
 
 
 func _on_player_damaged(_amount: float, _source: CombatActor) -> void:
-	_job.trigger("damage_taken")
+	_apply_passive_trigger("damage_taken")
+
+
+func _apply_passive_trigger(trigger_id: String) -> void:
+	if not is_instance_valid(_job) or not is_instance_valid(_player_actor):
+		return
+	_player_actor.apply_resource_changes(_job.get_resource_gains(trigger_id))
+	_job.apply_trigger_effects(trigger_id)
 
 
 func _on_player_defeated(_actor: CombatActor) -> void:
