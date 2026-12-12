@@ -153,6 +153,26 @@ func spend_resource(amount: float, resource_id: String = "primary") -> bool:
 	return true
 
 
+func apply_resource_changes(changes: Dictionary) -> void:
+	if not is_alive():
+		return
+	var changed := false
+	for resource_id in changes:
+		var id := str(resource_id)
+		if not _resources.has(id):
+			continue
+		var resource: Dictionary = _resources[id]
+		var current := float(resource.get("current", 0.0))
+		var next_value := clampf(current + float(changes[resource_id]), 0.0, float(resource.get("maximum", 0.0)))
+		if is_equal_approx(current, next_value):
+			continue
+		resource["current"] = next_value
+		_resources[id] = resource
+		changed = true
+	if changed:
+		resources_changed.emit()
+
+
 func get_outgoing_damage_multiplier() -> float:
 	var multiplier := 1.0
 	for status in statuses.values():
@@ -226,6 +246,7 @@ func apply_status(data: Dictionary) -> void:
 			return
 	var interval := maxf(0.0, float(data.get("interval", 0.0)))
 	statuses[status_id] = {
+		"id": status_id,
 		"name": str(data.get("name", status_id)),
 		"kind": str(data.get("kind", "buff")),
 		"stat": str(data.get("stat", "")),
